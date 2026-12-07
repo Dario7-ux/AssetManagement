@@ -9,14 +9,17 @@ public interface GestionarActivoUseCase {
 
     Activo buscarPorId(Long id);
 
+    Activo actualizar(Long id, Activo cambios);
+
+    List<Activo> listarAsignadosAEmpleado(Long empleadoId);
+
+    boolean estaAsignadoAEmpleado(Long activoId, Long empleadoId);
+
     List<Activo> listarTodos();
 
     List<Activo> listarPorEstado(EstadoActivo estado);
-
-    List<Activo> listarPorDepartamento(Long departamentoId);
 
     Activo cambiarEstado(Long activoId, EstadoActivo nuevoEstado);
 
     void eliminar(Long id);
 }
-

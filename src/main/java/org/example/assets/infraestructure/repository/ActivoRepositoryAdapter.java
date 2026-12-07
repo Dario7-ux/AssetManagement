@@ -14,14 +14,20 @@ import java.util.Optional;
 public class ActivoRepositoryAdapter implements ActivoRepositoryPort {
 
     private final ActivoJpaRepository activoJpaRepository;
+    private final CategoriaJpaRepository categoriaJpaRepository;
 
-    public ActivoRepositoryAdapter(ActivoJpaRepository activoJpaRepository) {
+    public ActivoRepositoryAdapter(ActivoJpaRepository activoJpaRepository,
+                                   CategoriaJpaRepository categoriaJpaRepository) {
         this.activoJpaRepository = activoJpaRepository;
+        this.categoriaJpaRepository = categoriaJpaRepository;
     }
 
     @Override
     public Activo guardar(Activo activo) {
         ActivoEntity entity = ActivoMapper.toEntity(activo);
+        if (activo.getCategoria() != null && activo.getCategoria().getId() != null) {
+            entity.setCategoria(categoriaJpaRepository.getReferenceById(activo.getCategoria().getId()));
+        }
         ActivoEntity guardado = activoJpaRepository.save(entity);
         return ActivoMapper.toDomain(guardado);
     }
@@ -59,10 +65,13 @@ public class ActivoRepositoryAdapter implements ActivoRepositoryPort {
     }
 
     @Override
-    public List<Activo> listarPorDepartamentoId(Long departamentoId) {
-        return activoJpaRepository.findByDepartamentoId(departamentoId).stream()
-                .map(ActivoMapper::toDomain)
-                .toList();
+    public boolean existePorCategoriaId(Long categoriaId) {
+        return activoJpaRepository.existsByCategoriaId(categoriaId);
+    }
+
+    @Override
+    public Optional<Activo> buscarPorIdConBloqueo(Long id) {
+        return activoJpaRepository.findByIdForUpdate(id).map(ActivoMapper::toDomain);
     }
 
     @Override
@@ -70,4 +79,3 @@ public class ActivoRepositoryAdapter implements ActivoRepositoryPort {
         activoJpaRepository.deleteById(id);
     }
 }
-

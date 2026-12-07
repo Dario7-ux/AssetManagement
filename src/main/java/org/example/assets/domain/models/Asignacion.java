@@ -10,9 +10,12 @@ public class Asignacion {
 
     private Long id;
     private Activo activo;
-    private Usuario usuario;
+    private Empleado empleado;
+    private Usuario gestor;
     private LocalDate fechaAsignacion;
     private LocalDate fechaDevolucion;
+    private boolean prestamo;
+    private LocalDate fechaLimiteDevolucion;
     private EstadoAsignacion estadoAsignacion;
     private String observaciones;
     private LocalDateTime creado;
@@ -21,26 +24,45 @@ public class Asignacion {
     public Asignacion() {
     }
 
-    public Asignacion(Long id, Activo activo, Usuario usuario, LocalDate fechaAsignacion,
-                      LocalDate fechaDevolucion, EstadoAsignacion estadoAsignacion,
+    public Asignacion(Long id, Activo activo, Empleado empleado, Usuario gestor, LocalDate fechaAsignacion,
+                      LocalDate fechaDevolucion, boolean prestamo, LocalDate fechaLimiteDevolucion,
+                      EstadoAsignacion estadoAsignacion,
                       String observaciones, LocalDateTime creado, LocalDateTime modificado) {
         this.id = id;
         this.activo = activo;
-        this.usuario = usuario;
+        this.empleado = empleado;
+        this.gestor = gestor;
         this.fechaAsignacion = fechaAsignacion;
         this.fechaDevolucion = fechaDevolucion;
+        this.prestamo = prestamo;
+        this.fechaLimiteDevolucion = fechaLimiteDevolucion;
         this.estadoAsignacion = estadoAsignacion != null ? estadoAsignacion : EstadoAsignacion.ACTIVA;
         this.observaciones = observaciones;
         this.creado = creado;
         this.modificado = modificado;
     }
 
-    public static Asignacion nueva(Activo activo, Usuario usuario, LocalDate fechaAsignacion, String observaciones) {
+    public static Asignacion nueva(Activo activo, Empleado empleado, Usuario gestor,
+                                   LocalDate fechaAsignacion, boolean prestamo,
+                                   LocalDate fechaLimiteDevolucion, String observaciones) {
         if (activo == null) {
             throw new DatoInvalidoException("El activo a asignar es obligatorio");
         }
-        if (usuario == null) {
-            throw new DatoInvalidoException("El usuario custodio es obligatorio");
+        if (empleado == null || !empleado.isActivo()) {
+            throw new DatoInvalidoException("El empleado custodio debe existir y estar activo");
+        }
+        if (gestor == null || !gestor.isActivo()) {
+            throw new DatoInvalidoException("El gestor autenticado debe estar activo");
+        }
+        if (prestamo && fechaLimiteDevolucion == null) {
+            throw new DatoInvalidoException("La fecha limite es obligatoria para prestamos");
+        }
+        if (!prestamo && fechaLimiteDevolucion != null) {
+            throw new DatoInvalidoException("Solo los prestamos tienen fecha limite");
+        }
+        if (fechaLimiteDevolucion != null && fechaAsignacion != null
+                && fechaLimiteDevolucion.isBefore(fechaAsignacion)) {
+            throw new DatoInvalidoException("La fecha limite no puede ser anterior a la asignacion");
         }
 
         // Valida que el activo este disponible y lo marca como asignado
@@ -52,9 +74,12 @@ public class Asignacion {
         return new Asignacion(
                 null,
                 activo,
-                usuario,
+                empleado,
+                gestor,
                 fecha,
                 null,
+                prestamo,
+                fechaLimiteDevolucion,
                 EstadoAsignacion.ACTIVA,
                 observaciones,
                 ahora,
@@ -65,7 +90,8 @@ public class Asignacion {
     /**
      * Regla de Negocio: Finaliza la asignacion, devuelve el activo y lo deja en estado DISPONIBLE.
      */
-    public void registrarDevolucion(LocalDate fechaDevolucion, String observacionesDevolucion) {
+    public void registrarDevolucion(LocalDate fechaDevolucion, String observacionesDevolucion,
+                                    boolean mantenimientoPendiente) {
         if (this.estadoAsignacion == EstadoAsignacion.DEVUELTO) {
             throw new ReglaNegocioException("Esta asignacion ya fue finalizada anteriormente");
         }
@@ -79,6 +105,7 @@ public class Asignacion {
         // Liberar el activo
         if (this.activo != null) {
             this.activo.liberarDeAsignacion();
+            if (mantenimientoPendiente) this.activo.pasarAMantenimiento();
         }
     }
 
@@ -99,12 +126,21 @@ public class Asignacion {
     }
 
     public Usuario getUsuario() {
-        return usuario;
+        return gestor;
     }
 
     public void setUsuario(Usuario usuario) {
-        this.usuario = usuario;
+        this.gestor = usuario;
     }
+
+    public Empleado getEmpleado() { return empleado; }
+    public void setEmpleado(Empleado empleado) { this.empleado = empleado; }
+    public Usuario getGestor() { return gestor; }
+    public void setGestor(Usuario gestor) { this.gestor = gestor; }
+    public boolean isPrestamo() { return prestamo; }
+    public void setPrestamo(boolean prestamo) { this.prestamo = prestamo; }
+    public LocalDate getFechaLimiteDevolucion() { return fechaLimiteDevolucion; }
+    public void setFechaLimiteDevolucion(LocalDate fechaLimiteDevolucion) { this.fechaLimiteDevolucion = fechaLimiteDevolucion; }
 
     public LocalDate getFechaAsignacion() {
         return fechaAsignacion;
@@ -154,4 +190,3 @@ public class Asignacion {
         this.modificado = modificado;
     }
 }
-

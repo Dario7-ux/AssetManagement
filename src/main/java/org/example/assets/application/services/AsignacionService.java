@@ -1,123 +1,94 @@
 package org.example.assets.application.services;
 
 import org.example.assets.application.ports.in.AsignarActivoUseCase;
-import org.example.assets.application.ports.out.ActivoRepositoryPort;
-import org.example.assets.application.ports.out.AsignacionRepositoryPort;
-import org.example.assets.application.ports.out.NotificacionPort;
-import org.example.assets.application.ports.out.UsuarioOut;
+import org.example.assets.application.ports.out.*;
 import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.RecursoNoEncontradoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
-import org.example.assets.domain.models.Activo;
-import org.example.assets.domain.models.Asignacion;
-import org.example.assets.domain.models.Usuario;
+import org.example.assets.domain.models.*;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
 
 public class AsignacionService implements AsignarActivoUseCase {
+    private final AsignacionRepositoryPort asignaciones;
+    private final ActivoRepositoryPort activos;
+    private final EmpleadoOut empleados;
+    private final UsuarioOut usuarios;
+    private final MantenimientoRepositoryPort mantenimientos;
+    private final NotificacionPort notificaciones;
 
-    private final AsignacionRepositoryPort asignacionRepositoryPort;
-    private final ActivoRepositoryPort activoRepositoryPort;
-    private final UsuarioOut usuarioOut;
-    private final NotificacionPort notificacionPort;
-
-    public AsignacionService(
-            AsignacionRepositoryPort asignacionRepositoryPort,
-            ActivoRepositoryPort activoRepositoryPort,
-            UsuarioOut usuarioOut,
-            NotificacionPort notificacionPort) {
-        this.asignacionRepositoryPort = asignacionRepositoryPort;
-        this.activoRepositoryPort = activoRepositoryPort;
-        this.usuarioOut = usuarioOut;
-        this.notificacionPort = notificacionPort;
-    }
-
-    public AsignacionService(
-            AsignacionRepositoryPort asignacionRepositoryPort,
-            ActivoRepositoryPort activoRepositoryPort,
-            UsuarioOut usuarioOut) {
-        this(asignacionRepositoryPort, activoRepositoryPort, usuarioOut, null);
+    public AsignacionService(AsignacionRepositoryPort asignaciones, ActivoRepositoryPort activos,
+                             EmpleadoOut empleados, UsuarioOut usuarios,
+                             MantenimientoRepositoryPort mantenimientos, NotificacionPort notificaciones) {
+        this.asignaciones = asignaciones;
+        this.activos = activos;
+        this.empleados = empleados;
+        this.usuarios = usuarios;
+        this.mantenimientos = mantenimientos;
+        this.notificaciones = notificaciones;
     }
 
     @Override
-    public Asignacion asignar(Long activoId, Long usuarioId, LocalDate fechaAsignacion, String observaciones) {
-        if (activoId == null) {
-            throw new DatoInvalidoException("El id del activo es obligatorio");
+    @Transactional
+    public Asignacion asignar(Long activoId, Long empleadoId, Long gestorId, LocalDate fechaAsignacion,
+                              boolean prestamo, LocalDate fechaLimiteDevolucion, String observaciones) {
+        if (activoId == null || empleadoId == null || gestorId == null) {
+            throw new DatoInvalidoException("Activo, empleado y gestor autenticado son obligatorios");
         }
-        if (usuarioId == null) {
-            throw new DatoInvalidoException("El id del usuario es obligatorio");
+        Activo activo = activos.buscarPorIdConBloqueo(activoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Activo no encontrado"));
+        if (asignaciones.buscarActivaPorActivoId(activoId).isPresent()) {
+            throw new ReglaNegocioException("El activo ya tiene una asignacion activa");
         }
-
-        Activo activo = activoRepositoryPort.buscarPorId(activoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Activo con id " + activoId + " no encontrado"));
-
-        Usuario usuario = usuarioOut.buscarPorId(usuarioId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Usuario con id " + usuarioId + " no encontrado"));
-
-        if (!usuario.isActivo()) {
-            throw new ReglaNegocioException("No se puede asignar un activo a un usuario inactivo");
+        Empleado empleado = empleados.buscarPorId(empleadoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Empleado no encontrado"));
+        Usuario gestor = usuarios.buscarPorId(gestorId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Gestor autenticado no encontrado"));
+        if (gestor.getRol() != Rol.GESTOR && gestor.getRol() != Rol.ADMIN) {
+            throw new ReglaNegocioException("Solo GESTOR o ADMIN pueden asignar activos");
         }
-
-        asignacionRepositoryPort.buscarActivaPorActivoId(activoId).ifPresent(asig -> {
-            throw new ReglaNegocioException("El activo ya cuenta con una asignacion activa (ID: " + asig.getId() + ")");
-        });
-
-        // Crear asignacion (el modelo valida estado DISPONIBLE y cambia a ASIGNADO)
-        Asignacion nuevaAsignacion = Asignacion.nueva(activo, usuario, fechaAsignacion, observaciones);
-
-        // Guardar estado actualizado del activo y la nueva asignacion
-        activoRepositoryPort.guardar(activo);
-        Asignacion guardada = asignacionRepositoryPort.guardar(nuevaAsignacion);
-
-        if (notificacionPort != null) {
-            notificacionPort.enviarNotificacionAsignacion(guardada);
+        if (mantenimientos.existeNoResueltoPorActivo(activoId)) {
+            throw new ReglaNegocioException("No se puede asignar un activo con mantenimiento pendiente");
         }
 
+        Asignacion nueva = Asignacion.nueva(activo, empleado, gestor, fechaAsignacion,
+                prestamo, fechaLimiteDevolucion, observaciones);
+        activos.guardar(activo);
+        Asignacion guardada = asignaciones.guardar(nueva);
+        if (notificaciones != null) notificaciones.enviarNotificacionAsignacion(guardada);
         return guardada;
     }
 
     @Override
+    @Transactional
     public Asignacion devolver(Long asignacionId, LocalDate fechaDevolucion, String observacionesDevolucion) {
-        if (asignacionId == null) {
-            throw new DatoInvalidoException("El id de la asignacion es obligatorio");
+        Asignacion asignacion = asignaciones.buscarPorIdConBloqueo(asignacionId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Asignacion no encontrada"));
+        if (asignacion.getEstadoAsignacion() != EstadoAsignacion.ACTIVA) {
+            throw new ReglaNegocioException("La asignacion ya esta finalizada");
         }
-
-        Asignacion asignacion = asignacionRepositoryPort.buscarPorId(asignacionId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Asignacion con id " + asignacionId + " no encontrada"));
-
-        // Registrar devolucion (el modelo cambia estado a DEVUELTO y libera el activo a DISPONIBLE)
-        asignacion.registrarDevolucion(fechaDevolucion, observacionesDevolucion);
-
-        // Persistir cambios
-        if (asignacion.getActivo() != null) {
-            activoRepositoryPort.guardar(asignacion.getActivo());
-        }
-        Asignacion actualizada = asignacionRepositoryPort.guardar(asignacion);
-
-        if (notificacionPort != null) {
-            notificacionPort.enviarNotificacionDevolucion(actualizada);
-        }
-
+        Activo activo = activos.buscarPorIdConBloqueo(asignacion.getActivo().getId())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Activo de la asignacion no encontrado"));
+        asignacion.setActivo(activo);
+        boolean mantenimientoPendiente = mantenimientos.existeNoResueltoPorActivo(activo.getId());
+        asignacion.registrarDevolucion(fechaDevolucion, observacionesDevolucion, mantenimientoPendiente);
+        activos.guardar(activo);
+        Asignacion actualizada = asignaciones.guardar(asignacion);
+        if (notificaciones != null) notificaciones.enviarNotificacionDevolucion(actualizada);
         return actualizada;
     }
 
-    public List<Asignacion> listarTodas() {
-        return asignacionRepositoryPort.listarTodas();
-    }
+    public List<Asignacion> listarTodas() { return asignaciones.listarTodas(); }
 
     public List<Asignacion> listarPorActivo(Long activoId) {
-        if (activoId == null) {
-            throw new DatoInvalidoException("El id del activo es obligatorio");
-        }
-        return asignacionRepositoryPort.listarPorActivoId(activoId);
+        if (activoId == null) throw new DatoInvalidoException("El id del activo es obligatorio");
+        return asignaciones.listarPorActivoId(activoId);
     }
 
-    public List<Asignacion> listarPorUsuario(Long usuarioId) {
-        if (usuarioId == null) {
-            throw new DatoInvalidoException("El id del usuario es obligatorio");
-        }
-        return asignacionRepositoryPort.listarPorUsuarioId(usuarioId);
+    public List<Asignacion> listarPorEmpleado(Long empleadoId) {
+        if (empleadoId == null) throw new DatoInvalidoException("El id del empleado es obligatorio");
+        return asignaciones.listarPorEmpleadoId(empleadoId);
     }
 }
-

@@ -6,14 +6,17 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.example.assets.application.ports.in.AsignarActivoUseCase;
 import org.example.assets.application.services.AsignacionService;
+import org.example.assets.domain.models.Rol;
 import org.example.assets.domain.models.Asignacion;
 import org.example.assets.infraestructure.controllers.dtos.ActionResponse;
 import org.example.assets.infraestructure.controllers.dtos.AsignacionRequest;
 import org.example.assets.infraestructure.controllers.dtos.AsignacionResponse;
 import org.example.assets.infraestructure.controllers.dtos.DevolucionRequest;
 import org.example.assets.infraestructure.mappers.DtoMapper;
+import org.example.assets.infraestructure.securite.UsuarioActualService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,19 +29,26 @@ public class AsignacionController {
 
     private final AsignarActivoUseCase asignarActivoUseCase;
     private final AsignacionService asignacionService;
+    private final UsuarioActualService usuarioActual;
 
-    public AsignacionController(AsignarActivoUseCase asignarActivoUseCase, AsignacionService asignacionService) {
+    public AsignacionController(AsignarActivoUseCase asignarActivoUseCase, AsignacionService asignacionService,
+                                UsuarioActualService usuarioActual) {
         this.asignarActivoUseCase = asignarActivoUseCase;
         this.asignacionService = asignacionService;
+        this.usuarioActual = usuarioActual;
     }
 
     @PostMapping
-    @Operation(summary = "Asignar activo a custodio", description = "Entrega un activo a un usuario custodio. Valida que el activo este DISPONIBLE (Requiere ADMIN)")
+    @Operation(summary = "Asignar activo a empleado", description = "Asigna un activo disponible; gestor_id se toma de la sesion autenticada")
     public ResponseEntity<ActionResponse<AsignacionResponse>> asignar(@Valid @RequestBody AsignacionRequest request) {
+        var gestor = usuarioActual.obtener();
         Asignacion asignacion = asignarActivoUseCase.asignar(
                 request.getActivoId(),
-                request.getUsuarioId(),
+                request.getEmpleadoId(),
+                gestor.getId(),
                 request.getFechaAsignacion(),
+                Boolean.TRUE.equals(request.getEsPrestamo()),
+                request.getFechaLimiteDevolucion(),
                 request.getObservaciones()
         );
 
@@ -47,7 +57,7 @@ public class AsignacionController {
     }
 
     @PutMapping("/{id}/devolver")
-    @Operation(summary = "Registrar devolucion de activo", description = "Finaliza la asignacion y regresa el activo a estado DISPONIBLE (Requiere ADMIN)")
+    @Operation(summary = "Registrar devolucion de activo", description = "Finaliza la asignacion y conserva el historial")
     public ResponseEntity<ActionResponse<AsignacionResponse>> devolver(
             @PathVariable Long id,
             @RequestBody(required = false) DevolucionRequest request) {
@@ -76,13 +86,29 @@ public class AsignacionController {
         return ResponseEntity.ok(ActionResponse.ok("Asignaciones del activo obtenidas", listado));
     }
 
-    @GetMapping("/usuario/{usuarioId}")
-    @Operation(summary = "Historial de asignaciones por usuario", description = "Obtiene todas las asignaciones asociadas a un custodio")
-    public ResponseEntity<ActionResponse<List<AsignacionResponse>>> listarPorUsuario(@PathVariable Long usuarioId) {
-        List<AsignacionResponse> listado = asignacionService.listarPorUsuario(usuarioId).stream()
+    @GetMapping("/empleado/{empleadoId}")
+    @Operation(summary = "Historial de asignaciones por empleado", description = "EMPLEADO solo consulta su propio historial")
+    public ResponseEntity<ActionResponse<List<AsignacionResponse>>> listarPorEmpleado(@PathVariable Long empleadoId) {
+        var usuario = usuarioActual.obtener();
+        if (usuario.getRol() == Rol.EMPLEADO && !usuarioActual.empleadoId().equals(empleadoId)) {
+            throw new AccessDeniedException("Solo puede consultar sus propias asignaciones");
+        }
+        List<AsignacionResponse> listado = asignacionService.listarPorEmpleado(empleadoId).stream()
                 .map(DtoMapper::toAsignacionResponse)
                 .toList();
-        return ResponseEntity.ok(ActionResponse.ok("Asignaciones del usuario obtenidas", listado));
+        return ResponseEntity.ok(ActionResponse.ok("Asignaciones del empleado obtenidas", listado));
+    }
+
+    @GetMapping("/mis")
+    @Operation(summary = "Consultar mi historial de asignaciones")
+    public ResponseEntity<ActionResponse<List<AsignacionResponse>>> listarMias() {
+        var usuario = usuarioActual.obtener();
+        if (usuario.getRol() != Rol.EMPLEADO) {
+            throw new AccessDeniedException("Esta consulta es exclusiva para empleados");
+        }
+        List<AsignacionResponse> listado = asignacionService.listarPorEmpleado(usuarioActual.empleadoId()).stream()
+                .map(DtoMapper::toAsignacionResponse)
+                .toList();
+        return ResponseEntity.ok(ActionResponse.ok("Historial propio obtenido", listado));
     }
 }
-

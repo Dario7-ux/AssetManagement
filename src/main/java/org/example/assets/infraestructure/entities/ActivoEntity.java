@@ -56,10 +56,6 @@ public class ActivoEntity {
     @JoinColumn(name = "categoria_id", nullable = false)
     private CategoriaEntity categoria;
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "departamento_id", nullable = false)
-    private DepartamentoEntity departamento;
-
     @Column(name = "creado", updatable = false)
     private LocalDateTime creado;
 
@@ -87,4 +83,3 @@ public class ActivoEntity {
         this.modificado = LocalDateTime.now();
     }
 }
-

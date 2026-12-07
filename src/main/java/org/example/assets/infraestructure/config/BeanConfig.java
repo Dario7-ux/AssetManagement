@@ -11,15 +11,15 @@ public class BeanConfig {
     @Bean
     public ActivoService activoService(
             ActivoRepositoryPort activoRepositoryPort,
-            DepartamentoRepositoryPort departamentoRepositoryPort,
+            AsignacionRepositoryPort asignacionRepositoryPort,
+            MantenimientoRepositoryPort mantenimientoRepositoryPort,
             CategoriaRepositoryPort categoriaRepositoryPort,
-            NotificacionPort notificacionPort,
             TipoCambioPort tipoCambioPort) {
         return new ActivoService(
                 activoRepositoryPort,
-                departamentoRepositoryPort,
+                asignacionRepositoryPort,
+                mantenimientoRepositoryPort,
                 categoriaRepositoryPort,
-                notificacionPort,
                 tipoCambioPort
         );
     }
@@ -28,29 +28,50 @@ public class BeanConfig {
     public AsignacionService asignacionService(
             AsignacionRepositoryPort asignacionRepositoryPort,
             ActivoRepositoryPort activoRepositoryPort,
+            EmpleadoOut empleadoOut,
             UsuarioOut usuarioOut,
+            MantenimientoRepositoryPort mantenimientoRepositoryPort,
             NotificacionPort notificacionPort) {
         return new AsignacionService(
                 asignacionRepositoryPort,
                 activoRepositoryPort,
+                empleadoOut,
                 usuarioOut,
+                mantenimientoRepositoryPort,
                 notificacionPort
         );
     }
 
     @Bean
-    public DepartamentoService departamentoService(DepartamentoRepositoryPort departamentoRepositoryPort) {
-        return new DepartamentoService(departamentoRepositoryPort);
+    public DepartamentoService departamentoService(DepartamentoRepositoryPort departamentoRepositoryPort,
+                                                    EmpleadoOut empleadoOut) {
+        return new DepartamentoService(departamentoRepositoryPort, empleadoOut);
     }
 
     @Bean
-    public CategoriaService categoriaService(CategoriaRepositoryPort categoriaRepositoryPort) {
-        return new CategoriaService(categoriaRepositoryPort);
+    public CategoriaService categoriaService(CategoriaRepositoryPort categoriaRepositoryPort,
+                                              ActivoRepositoryPort activoRepositoryPort) {
+        return new CategoriaService(categoriaRepositoryPort, activoRepositoryPort);
     }
 
     @Bean
-    public UsuarioService usuarioService(UsuarioOut usuarioOut, PasswordOut passwordOut) {
-        return new UsuarioService(usuarioOut, passwordOut);
+    public UsuarioService usuarioService(UsuarioOut usuarioOut, PasswordOut passwordOut,
+                                         EmpleadoOut empleadoOut, AsignacionRepositoryPort asignaciones,
+                                         MantenimientoRepositoryPort mantenimientos) {
+        return new UsuarioService(usuarioOut, passwordOut, empleadoOut, asignaciones, mantenimientos);
+    }
+
+    @Bean
+    public EmpleadoService empleadoService(EmpleadoOut empleados, DepartamentoRepositoryPort departamentos,
+                                           UsuarioOut usuarios, AsignacionRepositoryPort asignaciones,
+                                           MantenimientoRepositoryPort mantenimientos) {
+        return new EmpleadoService(empleados, departamentos, usuarios, asignaciones, mantenimientos);
+    }
+
+    @Bean
+    public MantenimientoService mantenimientoService(MantenimientoRepositoryPort mantenimientos,
+                                                       ActivoRepositoryPort activos, EmpleadoOut empleados,
+                                                       UsuarioOut usuarios, AsignacionRepositoryPort asignaciones) {
+        return new MantenimientoService(mantenimientos, activos, empleados, usuarios, asignaciones);
     }
 }
-

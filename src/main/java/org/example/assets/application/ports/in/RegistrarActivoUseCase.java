@@ -19,8 +19,6 @@ public interface RegistrarActivoUseCase {
             String moneda,
             LocalDate fechaAdquisicion,
             LocalDate finGarantia,
-            Long categoriaId,
-            Long departamentoId
+            Long categoriaId
     );
 }
-

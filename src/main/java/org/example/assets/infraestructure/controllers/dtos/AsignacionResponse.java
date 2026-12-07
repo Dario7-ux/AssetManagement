@@ -17,11 +17,13 @@ public class AsignacionResponse {
 
     private Long id;
     private ActivoResponse activo;
-    private UsuarioResponse usuario;
+    private EmpleadoSeleccionResponse empleado;
+    private UsuarioBasicoResponse gestor;
     private LocalDate fechaAsignacion;
     private LocalDate fechaDevolucion;
+    private boolean esPrestamo;
+    private LocalDate fechaLimiteDevolucion;
     private EstadoAsignacion estadoAsignacion;
     private String observaciones;
     private LocalDateTime creado;
 }
-

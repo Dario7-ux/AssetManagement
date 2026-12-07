@@ -14,14 +14,25 @@ import java.util.Optional;
 public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
 
     private final AsignacionJpaRepository asignacionJpaRepository;
+    private final ActivoJpaRepository activos;
+    private final EmpleadoJpaRepository empleados;
+    private final UsuarioJpaRepository usuarios;
 
-    public AsignacionRepositoryAdapter(AsignacionJpaRepository asignacionJpaRepository) {
+    public AsignacionRepositoryAdapter(AsignacionJpaRepository asignacionJpaRepository,
+                                       ActivoJpaRepository activos, EmpleadoJpaRepository empleados,
+                                       UsuarioJpaRepository usuarios) {
         this.asignacionJpaRepository = asignacionJpaRepository;
+        this.activos = activos;
+        this.empleados = empleados;
+        this.usuarios = usuarios;
     }
 
     @Override
     public Asignacion guardar(Asignacion asignacion) {
         AsignacionEntity entity = AsignacionMapper.toEntity(asignacion);
+        entity.setActivo(activos.getReferenceById(asignacion.getActivo().getId()));
+        entity.setEmpleado(empleados.getReferenceById(asignacion.getEmpleado().getId()));
+        entity.setGestor(usuarios.getReferenceById(asignacion.getGestor().getId()));
         AsignacionEntity guardado = asignacionJpaRepository.save(entity);
         return AsignacionMapper.toDomain(guardado);
     }
@@ -33,9 +44,24 @@ public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
     }
 
     @Override
+    public Optional<Asignacion> buscarPorIdConBloqueo(Long id) {
+        return asignacionJpaRepository.findByIdForUpdate(id).map(AsignacionMapper::toDomain);
+    }
+
+    @Override
     public Optional<Asignacion> buscarActivaPorActivoId(Long activoId) {
         return asignacionJpaRepository.findByActivoIdAndEstadoAsignacion(activoId, EstadoAsignacion.ACTIVA)
                 .map(AsignacionMapper::toDomain);
+    }
+
+    @Override
+    public boolean existePorActivo(Long activoId) {
+        return asignacionJpaRepository.existsByActivoId(activoId);
+    }
+
+    @Override
+    public boolean existePorGestor(Long gestorId) {
+        return asignacionJpaRepository.existsByGestorId(gestorId);
     }
 
     @Override
@@ -53,10 +79,9 @@ public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
     }
 
     @Override
-    public List<Asignacion> listarPorUsuarioId(Long usuarioId) {
-        return asignacionJpaRepository.findByUsuarioId(usuarioId).stream()
+    public List<Asignacion> listarPorEmpleadoId(Long empleadoId) {
+        return asignacionJpaRepository.findByEmpleadoId(empleadoId).stream()
                 .map(AsignacionMapper::toDomain)
                 .toList();
     }
 }
-

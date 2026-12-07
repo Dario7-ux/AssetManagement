@@ -43,7 +43,4 @@ public class ActivoRequest {
     @NotNull(message = "El id de la categoria es obligatorio")
     private Long categoriaId;
 
-    @NotNull(message = "El id del departamento es obligatorio")
-    private Long departamentoId;
 }
-

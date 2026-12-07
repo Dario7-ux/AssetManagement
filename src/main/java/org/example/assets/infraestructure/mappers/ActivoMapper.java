@@ -22,7 +22,6 @@ public class ActivoMapper {
                 entity.getFechaAdquisicion(),
                 entity.getFinGarantia(),
                 CategoriaMapper.toDomain(entity.getCategoria()),
-                DepartamentoMapper.toDomain(entity.getDepartamento()),
                 entity.getCreado(),
                 entity.getModificado()
         );
@@ -45,10 +44,8 @@ public class ActivoMapper {
                 .fechaAdquisicion(domain.getFechaAdquisicion())
                 .finGarantia(domain.getFinGarantia())
                 .categoria(CategoriaMapper.toEntity(domain.getCategoria()))
-                .departamento(DepartamentoMapper.toEntity(domain.getDepartamento()))
                 .creado(domain.getCreado())
                 .modificado(domain.getModificado())
                 .build();
     }
 }
-

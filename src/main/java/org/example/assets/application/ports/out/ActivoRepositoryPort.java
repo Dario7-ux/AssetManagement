@@ -20,8 +20,9 @@ public interface ActivoRepositoryPort {
 
     List<Activo> listarPorEstado(EstadoActivo estado);
 
-    List<Activo> listarPorDepartamentoId(Long departamentoId);
+    boolean existePorCategoriaId(Long categoriaId);
+
+    Optional<Activo> buscarPorIdConBloqueo(Long id);
 
     void eliminar(Long id);
 }
-

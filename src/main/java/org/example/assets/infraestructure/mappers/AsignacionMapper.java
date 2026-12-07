@@ -12,9 +12,12 @@ public class AsignacionMapper {
         return new Asignacion(
                 entity.getId(),
                 ActivoMapper.toDomain(entity.getActivo()),
-                UsuarioMapper.toDomain(entity.getUsuario()),
+                EmpleadoMapper.toDomain(entity.getEmpleado()),
+                UsuarioMapper.toDomain(entity.getGestor()),
                 entity.getFechaAsignacion(),
                 entity.getFechaDevolucion(),
+                Boolean.TRUE.equals(entity.getEsPrestamo()),
+                entity.getFechaLimiteDevolucion(),
                 entity.getEstadoAsignacion(),
                 entity.getObservaciones(),
                 entity.getCreado(),
@@ -29,9 +32,12 @@ public class AsignacionMapper {
         return AsignacionEntity.builder()
                 .id(domain.getId())
                 .activo(ActivoMapper.toEntity(domain.getActivo()))
-                .usuario(UsuarioMapper.toEntity(domain.getUsuario()))
+                .empleado(EmpleadoMapper.toEntity(domain.getEmpleado()))
+                .gestor(UsuarioMapper.toEntity(domain.getGestor()))
                 .fechaAsignacion(domain.getFechaAsignacion())
                 .fechaDevolucion(domain.getFechaDevolucion())
+                .esPrestamo(domain.isPrestamo())
+                .fechaLimiteDevolucion(domain.getFechaLimiteDevolucion())
                 .estadoAsignacion(domain.getEstadoAsignacion())
                 .observaciones(domain.getObservaciones())
                 .creado(domain.getCreado())
@@ -39,4 +45,3 @@ public class AsignacionMapper {
                 .build();
     }
 }
-

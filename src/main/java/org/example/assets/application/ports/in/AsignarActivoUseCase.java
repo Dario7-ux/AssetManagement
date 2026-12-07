@@ -6,8 +6,8 @@ import java.time.LocalDate;
 
 public interface AsignarActivoUseCase {
 
-    Asignacion asignar(Long activoId, Long usuarioId, LocalDate fechaAsignacion, String observaciones);
+    Asignacion asignar(Long activoId, Long empleadoId, Long gestorId, LocalDate fechaAsignacion,
+                       boolean prestamo, LocalDate fechaLimiteDevolucion, String observaciones);
 
     Asignacion devolver(Long asignacionId, LocalDate fechaDevolucion, String observacionesDevolucion);
 }
-

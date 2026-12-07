@@ -25,14 +25,24 @@ public class AsignacionEntity {
     private ActivoEntity activo;
 
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "usuario_id", nullable = false)
-    private UsuarioEntity usuario;
+    @JoinColumn(name = "empleado_id", nullable = false)
+    private EmpleadoEntity empleado;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "gestor_id", nullable = false)
+    private UsuarioEntity gestor;
 
     @Column(name = "fecha_asignacion", nullable = false)
     private LocalDate fechaAsignacion;
 
     @Column(name = "fecha_devolucion")
     private LocalDate fechaDevolucion;
+
+    @Column(name = "es_prestamo", nullable = false)
+    private Boolean esPrestamo;
+
+    @Column(name = "fecha_limite_devolucion")
+    private LocalDate fechaLimiteDevolucion;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "estado_asignacion", nullable = false, length = 30)
@@ -65,4 +75,3 @@ public class AsignacionEntity {
         this.modificado = LocalDateTime.now();
     }
 }
-

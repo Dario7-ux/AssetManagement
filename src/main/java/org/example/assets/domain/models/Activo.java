@@ -22,7 +22,6 @@ public class Activo {
     private LocalDate fechaAdquisicion;
     private LocalDate finGarantia;
     private Categoria categoria;
-    private Departamento departamento;
     private LocalDateTime creado;
     private LocalDateTime modificado;
 
@@ -32,7 +31,7 @@ public class Activo {
     public Activo(Long id, String codigoInventario, String nombre, String marca, String modelo,
                   String numeroSerie, BigDecimal costoAdquisicion, String moneda,
                   EstadoActivo estado, LocalDate fechaAdquisicion, LocalDate finGarantia,
-                  Categoria categoria, Departamento departamento,
+                  Categoria categoria,
                   LocalDateTime creado, LocalDateTime modificado) {
         this.id = id;
         this.codigoInventario = codigoInventario;
@@ -46,7 +45,6 @@ public class Activo {
         this.fechaAdquisicion = fechaAdquisicion;
         this.finGarantia = finGarantia;
         this.categoria = categoria;
-        this.departamento = departamento;
         this.creado = creado;
         this.modificado = modificado;
     }
@@ -54,7 +52,7 @@ public class Activo {
     public static Activo nuevo(String codigoInventario, String nombre, String marca, String modelo,
                                String numeroSerie, BigDecimal costoAdquisicion, String moneda,
                                LocalDate fechaAdquisicion, LocalDate finGarantia,
-                               Categoria categoria, Departamento departamento) {
+                               Categoria categoria) {
         if (codigoInventario == null || codigoInventario.isBlank()) {
             throw new DatoInvalidoException("El codigo de inventario es obligatorio");
         }
@@ -73,9 +71,6 @@ public class Activo {
         if (categoria == null) {
             throw new DatoInvalidoException("El activo debe pertenecer a una categoria valida");
         }
-        if (departamento == null) {
-            throw new DatoInvalidoException("El activo debe pertenecer a un departamento valido");
-        }
 
         LocalDateTime ahora = LocalDateTime.now();
         return new Activo(
@@ -91,7 +86,6 @@ public class Activo {
                 fechaAdquisicion,
                 finGarantia,
                 categoria,
-                departamento,
                 ahora,
                 ahora
         );
@@ -232,14 +226,6 @@ public class Activo {
         this.categoria = categoria;
     }
 
-    public Departamento getDepartamento() {
-        return departamento;
-    }
-
-    public void setDepartamento(Departamento departamento) {
-        this.departamento = departamento;
-    }
-
     public LocalDateTime getCreado() {
         return creado;
     }
@@ -256,4 +242,3 @@ public class Activo {
         this.modificado = modificado;
     }
 }
-

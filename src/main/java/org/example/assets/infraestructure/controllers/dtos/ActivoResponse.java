@@ -28,7 +28,5 @@ public class ActivoResponse {
     private LocalDate fechaAdquisicion;
     private LocalDate finGarantia;
     private CategoriaResponse categoria;
-    private DepartamentoResponse departamento;
     private LocalDateTime creado;
 }
-
