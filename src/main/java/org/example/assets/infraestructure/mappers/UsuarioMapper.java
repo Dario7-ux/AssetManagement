@@ -4,21 +4,23 @@ import org.example.assets.domain.models.Rol;
 import org.example.assets.domain.models.Usuario;
 import org.example.assets.infraestructure.entities.UsuarioEntity;
 
+import java.util.Locale;
+
 public class UsuarioMapper {
 
     public static Usuario toDomain(UsuarioEntity entity) {
         if (entity == null) {
             return null;
         }
-        Rol rol = null;
-        if (entity.getRol() != null) {
-            try {
-                rol = Rol.valueOf(entity.getRol().toUpperCase());
-            } catch (IllegalArgumentException e) {
-                rol = Rol.USER;
-            }
-        }
-        return new Usuario(
+        String valorRol = entity.getRol();
+        Rol rol = valorRol == null ? null : switch (valorRol.replaceFirst("^ROLE_", "").toUpperCase(Locale.ROOT)) {
+            case "ADMIN" -> Rol.ADMIN;
+            case "GESTOR", "MANAGER" -> Rol.GESTOR;
+            case "EMPLEADO", "EMPLOYEE", "USER" -> Rol.EMPLEADO;
+            default -> throw new IllegalStateException("Rol desconocido almacenado para usuario id " + entity.getId());
+        };
+        if (rol == null) throw new IllegalStateException("Usuario sin rol en la base de datos: " + entity.getId());
+        Usuario usuario = new Usuario(
                 entity.getId(),
                 entity.getUsername(),
                 entity.getPassword(),
@@ -27,6 +29,9 @@ public class UsuarioMapper {
                 entity.getCreado(),
                 entity.getModificado()
         );
+        usuario.setEmail(entity.getEmail());
+        usuario.setEmpleado(EmpleadoMapper.toDomain(entity.getEmpleado()));
+        return usuario;
     }
 
     public static UsuarioEntity toEntity(Usuario domain) {
@@ -36,12 +41,13 @@ public class UsuarioMapper {
         return UsuarioEntity.builder()
                 .id(domain.getId())
                 .username(domain.getUsername())
+                .email(domain.getEmail())
                 .password(domain.getPassword())
-                .rol(domain.getRol() != null ? domain.getRol().name() : "USER")
+                .rol(domain.getRol() != null ? domain.getRol().name() : "EMPLEADO")
+                .empleado(EmpleadoMapper.toEntity(domain.getEmpleado()))
                 .activo(domain.isActivo())
                 .creado(domain.getCreado())
                 .modificado(domain.getModificado())
                 .build();
     }
 }
-

@@ -21,11 +21,18 @@ public class UsuarioEntity {
     @Column(nullable = false, unique = true, length = 100)
     private String username;
 
+    @Column(unique = true, length = 150)
+    private String email;
+
     @Column(nullable = false, length = 255)
     private String password;
 
     @Column(nullable = false, length = 50)
     private String rol;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "empleado_id")
+    private EmpleadoEntity empleado;
 
     @Column(nullable = false)
     private Boolean activo;
@@ -48,7 +55,7 @@ public class UsuarioEntity {
             this.activo = true;
         }
         if (this.rol == null) {
-            this.rol = "USER";
+            this.rol = "EMPLEADO";
         }
     }
 
@@ -57,4 +64,3 @@ public class UsuarioEntity {
         this.modificado = LocalDateTime.now();
     }
 }
-

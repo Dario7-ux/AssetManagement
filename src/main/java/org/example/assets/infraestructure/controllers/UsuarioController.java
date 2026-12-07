@@ -7,6 +7,8 @@ import jakarta.validation.Valid;
 import org.example.assets.application.ports.in.UsuarioIn;
 import org.example.assets.domain.models.Rol;
 import org.example.assets.domain.models.Usuario;
+import org.example.assets.domain.models.Empleado;
+import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.infraestructure.controllers.dtos.ActionResponse;
 import org.example.assets.infraestructure.controllers.dtos.UsuarioRequest;
 import org.example.assets.infraestructure.controllers.dtos.UsuarioResponse;
@@ -32,14 +34,7 @@ public class UsuarioController {
     @PostMapping
     @Operation(summary = "Registrar nuevo usuario", description = "Crea un nuevo usuario con credenciales y rol")
     public ResponseEntity<ActionResponse<UsuarioResponse>> registrar(@Valid @RequestBody UsuarioRequest request) {
-        Rol rol = Rol.USER;
-        if (request.getRol() != null && !request.getRol().isBlank()) {
-            try {
-                rol = Rol.valueOf(request.getRol().trim().toUpperCase());
-            } catch (IllegalArgumentException ignored) {}
-        }
-
-        Usuario nuevo = Usuario.nuevo(request.getUsername(), request.getPassword(), rol);
+        Usuario nuevo = toDomain(request);
         Usuario guardado = usuarioIn.registrar(nuevo);
 
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -61,5 +56,43 @@ public class UsuarioController {
         Usuario usuario = usuarioIn.buscarPorId(id);
         return ResponseEntity.ok(ActionResponse.ok("Usuario encontrado", DtoMapper.toUsuarioResponse(usuario)));
     }
-}
 
+    @PutMapping("/{id}")
+    public ResponseEntity<ActionResponse<UsuarioResponse>> actualizar(
+            @PathVariable Long id, @Valid @RequestBody UsuarioRequest request) {
+        Usuario cambios = toDomain(request);
+        if (request.getActivo() == null) {
+            cambios.setActivo(usuarioIn.buscarPorId(id).isActivo());
+        }
+        Usuario actualizado = usuarioIn.actualizar(id, cambios);
+        return ResponseEntity.ok(ActionResponse.ok("Usuario actualizado",
+                DtoMapper.toUsuarioResponse(actualizado)));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ActionResponse<Void>> eliminar(@PathVariable Long id) {
+        usuarioIn.eliminar(id);
+        return ResponseEntity.ok(ActionResponse.ok("Usuario eliminado", null));
+    }
+
+    private Usuario toDomain(UsuarioRequest request) {
+        if (request.getRol() == null || request.getRol().isBlank()) {
+            throw new DatoInvalidoException("El rol es obligatorio");
+        }
+        Rol rol;
+        try {
+            rol = Rol.valueOf(request.getRol().trim().toUpperCase());
+        } catch (IllegalArgumentException exception) {
+            throw new DatoInvalidoException("El rol debe ser ADMIN, GESTOR o EMPLEADO");
+        }
+        Usuario usuario = Usuario.nuevo(request.getUsername(), request.getPassword(), rol);
+        usuario.setEmail(request.getEmail());
+        if (request.getEmpleadoId() != null) {
+            Empleado empleado = new Empleado();
+            empleado.setId(request.getEmpleadoId());
+            usuario.setEmpleado(empleado);
+        }
+        if (request.getActivo() != null) usuario.setActivo(request.getActivo());
+        return usuario;
+    }
+}

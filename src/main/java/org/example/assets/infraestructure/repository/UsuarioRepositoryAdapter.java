@@ -13,14 +13,20 @@ import java.util.Optional;
 public class UsuarioRepositoryAdapter implements UsuarioOut {
 
     private final UsuarioJpaRepository usuarioJpaRepository;
+    private final EmpleadoJpaRepository empleadoJpaRepository;
 
-    public UsuarioRepositoryAdapter(UsuarioJpaRepository usuarioJpaRepository) {
+    public UsuarioRepositoryAdapter(UsuarioJpaRepository usuarioJpaRepository,
+                                    EmpleadoJpaRepository empleadoJpaRepository) {
         this.usuarioJpaRepository = usuarioJpaRepository;
+        this.empleadoJpaRepository = empleadoJpaRepository;
     }
 
     @Override
     public Usuario guardar(Usuario usuario) {
         UsuarioEntity entity = UsuarioMapper.toEntity(usuario);
+        if (usuario.getEmpleado() != null && usuario.getEmpleado().getId() != null) {
+            entity.setEmpleado(empleadoJpaRepository.getReferenceById(usuario.getEmpleado().getId()));
+        }
         UsuarioEntity guardado = usuarioJpaRepository.save(entity);
         return UsuarioMapper.toDomain(guardado);
     }
@@ -29,6 +35,11 @@ public class UsuarioRepositoryAdapter implements UsuarioOut {
     public Optional<Usuario> buscarPorUsername(String username) {
         return usuarioJpaRepository.findByUsername(username)
                 .map(UsuarioMapper::toDomain);
+    }
+
+    @Override
+    public Optional<Usuario> buscarPorEmail(String email) {
+        return usuarioJpaRepository.findByEmail(email).map(UsuarioMapper::toDomain);
     }
 
     @Override
@@ -43,5 +54,19 @@ public class UsuarioRepositoryAdapter implements UsuarioOut {
                 .map(UsuarioMapper::toDomain)
                 .toList();
     }
-}
 
+    @Override
+    public boolean existePorEmpleadoId(Long empleadoId) {
+        return usuarioJpaRepository.existsByEmpleadoId(empleadoId);
+    }
+
+    @Override
+    public boolean existePorEmpleadoIdExcluyendoUsuario(Long empleadoId, Long usuarioId) {
+        return usuarioJpaRepository.existsByEmpleadoIdAndIdNot(empleadoId, usuarioId);
+    }
+
+    @Override
+    public void eliminar(Long id) {
+        usuarioJpaRepository.deleteById(id);
+    }
+}

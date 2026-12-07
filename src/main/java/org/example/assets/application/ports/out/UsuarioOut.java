@@ -11,8 +11,15 @@ public interface UsuarioOut {
 
     Optional<Usuario> buscarPorUsername(String username);
 
+    Optional<Usuario> buscarPorEmail(String email);
+
     Optional<Usuario> buscarPorId(Long id);
 
     List<Usuario> listarTodos();
-}
 
+    boolean existePorEmpleadoId(Long empleadoId);
+
+    boolean existePorEmpleadoIdExcluyendoUsuario(Long empleadoId, Long usuarioId);
+
+    void eliminar(Long id);
+}

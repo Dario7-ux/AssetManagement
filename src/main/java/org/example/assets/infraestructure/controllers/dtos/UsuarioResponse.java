@@ -15,8 +15,9 @@ public class UsuarioResponse {
 
     private Long id;
     private String username;
+    private String email;
     private String rol;
     private boolean activo;
+    private Long empleadoId;
     private LocalDateTime creado;
 }
-

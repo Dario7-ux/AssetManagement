@@ -6,9 +6,11 @@ public class Usuario {
 
     private Long id;
     private String username;
+    private String email;
     private String password;
     private Rol rol;
     private boolean activo;
+    private Empleado empleado;
     private LocalDateTime creado;
     private LocalDateTime modificado;
 
@@ -27,7 +29,7 @@ public class Usuario {
 
     public static Usuario nuevo(String username, String password, Rol rol) {
         LocalDateTime ahora = LocalDateTime.now();
-        return new Usuario(null, username, password, rol != null ? rol : Rol.USER, true, ahora, ahora);
+        return new Usuario(null, username, password, rol != null ? rol : Rol.EMPLEADO, true, ahora, ahora);
     }
 
     public Long getId() {
@@ -45,6 +47,11 @@ public class Usuario {
     public void setUsername(String username) {
         this.username = username;
     }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+    public Empleado getEmpleado() { return empleado; }
+    public void setEmpleado(Empleado empleado) { this.empleado = empleado; }
 
     public String getPassword() {
         return password;
@@ -86,4 +93,3 @@ public class Usuario {
         this.modificado = modificado;
     }
 }
-

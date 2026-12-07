@@ -3,8 +3,6 @@ package org.example.assets.infraestructure.mappers;
 import org.example.assets.domain.models.*;
 import org.example.assets.infraestructure.controllers.dtos.*;
 
-import java.math.BigDecimal;
-
 public class DtoMapper {
 
     public static UsuarioResponse toUsuarioResponse(Usuario usuario) {
@@ -12,8 +10,10 @@ public class DtoMapper {
         return UsuarioResponse.builder()
                 .id(usuario.getId())
                 .username(usuario.getUsername())
-                .rol(usuario.getRol() != null ? usuario.getRol().name() : "USER")
+                .rol(usuario.getRol().name())
                 .activo(usuario.isActivo())
+                .email(usuario.getEmail())
+                .empleadoId(usuario.getEmpleado() != null ? usuario.getEmpleado().getId() : null)
                 .creado(usuario.getCreado())
                 .build();
     }
@@ -27,19 +27,13 @@ public class DtoMapper {
                 .descripcion(categoria.getDescripcion())
                 .vidaUtilAnios(categoria.getVidaUtilAnios())
                 .tasaDepreciacionAnual(categoria.getTasaDepreciacionAnual())
+                .stockMinimo(categoria.getStockMinimo())
                 .creado(categoria.getCreado())
                 .build();
     }
 
     public static DepartamentoResponse toDepartamentoResponse(Departamento departamento) {
         if (departamento == null) return null;
-        BigDecimal disponible = departamento.getPresupuestoMaximo() != null && departamento.getValorActualActivos() != null
-                ? departamento.getPresupuestoMaximo().subtract(departamento.getValorActualActivos())
-                : BigDecimal.ZERO;
-        if (disponible.compareTo(BigDecimal.ZERO) < 0) {
-            disponible = BigDecimal.ZERO;
-        }
-
         return DepartamentoResponse.builder()
                 .id(departamento.getId())
                 .codigo(departamento.getCodigo())
@@ -48,8 +42,8 @@ public class DtoMapper {
                 .piso(departamento.getPiso())
                 .presupuestoMaximo(departamento.getPresupuestoMaximo())
                 .valorActualActivos(departamento.getValorActualActivos())
-                .presupuestoDisponible(disponible)
                 .creado(departamento.getCreado())
+                .modificado(departamento.getModificado())
                 .build();
     }
 
@@ -68,8 +62,41 @@ public class DtoMapper {
                 .fechaAdquisicion(activo.getFechaAdquisicion())
                 .finGarantia(activo.getFinGarantia())
                 .categoria(toCategoriaResponse(activo.getCategoria()))
-                .departamento(toDepartamentoResponse(activo.getDepartamento()))
                 .creado(activo.getCreado())
+                .build();
+    }
+
+    public static EmpleadoResponse toEmpleadoResponse(Empleado empleado) {
+        if (empleado == null) return null;
+        return EmpleadoResponse.builder()
+                .id(empleado.getId())
+                .cedula(empleado.getCedula())
+                .nombres(empleado.getNombres())
+                .apellidos(empleado.getApellidos())
+                .cargo(empleado.getCargo())
+                .activo(empleado.isActivo())
+                .departamento(toDepartamentoResponse(empleado.getDepartamento()))
+                .build();
+    }
+
+    public static EmpleadoSeleccionResponse toEmpleadoSeleccionResponse(Empleado empleado) {
+        if (empleado == null) return null;
+        return EmpleadoSeleccionResponse.builder()
+                .id(empleado.getId())
+                .nombres(empleado.getNombres())
+                .apellidos(empleado.getApellidos())
+                .departamentoId(empleado.getDepartamentoId())
+                .departamento(empleado.getDepartamento() == null
+                        ? null : empleado.getDepartamento().getNombre())
+                .build();
+    }
+
+    public static UsuarioBasicoResponse toUsuarioBasicoResponse(Usuario usuario) {
+        if (usuario == null) return null;
+        return UsuarioBasicoResponse.builder()
+                .id(usuario.getId())
+                .username(usuario.getUsername())
+                .rol(usuario.getRol().name())
                 .build();
     }
 
@@ -78,13 +105,15 @@ public class DtoMapper {
         return AsignacionResponse.builder()
                 .id(asignacion.getId())
                 .activo(toActivoResponse(asignacion.getActivo()))
-                .usuario(toUsuarioResponse(asignacion.getUsuario()))
+                .empleado(toEmpleadoSeleccionResponse(asignacion.getEmpleado()))
+                .gestor(toUsuarioBasicoResponse(asignacion.getGestor()))
                 .fechaAsignacion(asignacion.getFechaAsignacion())
                 .fechaDevolucion(asignacion.getFechaDevolucion())
+                .esPrestamo(asignacion.isPrestamo())
+                .fechaLimiteDevolucion(asignacion.getFechaLimiteDevolucion())
                 .estadoAsignacion(asignacion.getEstadoAsignacion())
                 .observaciones(asignacion.getObservaciones())
                 .creado(asignacion.getCreado())
                 .build();
     }
 }
-
