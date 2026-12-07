@@ -1,7 +1,6 @@
 package org.example.assets.infraestructure.controllers;
 
 import org.example.assets.domain.exception.ActivoNoDisponibleException;
-import org.example.assets.domain.exception.CupoDepartamentoExcedidoException;
 import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.RecursoNoEncontradoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
@@ -33,13 +32,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ActivoNoDisponibleException.class)
     public ResponseEntity<ActionResponse<Void>> handleActivoNoDisponible(ActivoNoDisponibleException ex) {
         log.warn("[REGLA NEGOCIO - ACTIVO NO DISPONIBLE] {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ActionResponse.error(ex.getMessage()));
-    }
-
-    @ExceptionHandler(CupoDepartamentoExcedidoException.class)
-    public ResponseEntity<ActionResponse<Void>> handleCupoExcedido(CupoDepartamentoExcedidoException ex) {
-        log.warn("[REGLA NEGOCIO - CUPO DEPARTAMENTAL EXCEDIDO] {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ActionResponse.error(ex.getMessage()));
     }
@@ -82,4 +74,3 @@ public class GlobalExceptionHandler {
                 .body(ActionResponse.error("Error interno del servidor: " + ex.getMessage()));
     }
 }
-

@@ -10,5 +10,6 @@ import java.util.Optional;
 public interface DepartamentoJpaRepository extends JpaRepository<DepartamentoEntity, Long> {
 
     Optional<DepartamentoEntity> findByCodigo(String codigo);
-}
 
+    Optional<DepartamentoEntity> findByNombre(String nombre);
+}

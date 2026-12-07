@@ -1,7 +1,5 @@
 package org.example.assets.domain.models;
 
-import org.example.assets.domain.exception.CupoDepartamentoExcedidoException;
-import org.example.assets.domain.exception.DatoInvalidoException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -41,39 +39,6 @@ public class Departamento {
                 ? presupuestoMaximo
                 : new BigDecimal("50000.00");
         return new Departamento(null, codigo, nombre, edificio, piso, limite, BigDecimal.ZERO, ahora, ahora);
-    }
-
-    /**
-     * Regla de Negocio: Evalúa si agregar un costo adicional excede el presupuesto máximo del departamento.
-     */
-    public void validarCupoDisponible(BigDecimal costoAdicional) {
-        if (costoAdicional == null || costoAdicional.compareTo(BigDecimal.ZERO) < 0) {
-            throw new DatoInvalidoException("El costo adicional a evaluar no puede ser negativo");
-        }
-        BigDecimal nuevoTotal = this.valorActualActivos.add(costoAdicional);
-        if (nuevoTotal.compareTo(this.presupuestoMaximo) > 0) {
-            throw new CupoDepartamentoExcedidoException(
-                    "El departamento '" + this.nombre + "' ha excedido su presupuesto maximo de activos. Limite: $"
-                            + this.presupuestoMaximo + ", Total con nuevo activo: $" + nuevoTotal
-            );
-        }
-    }
-
-    public void acumularValorActivo(BigDecimal costo) {
-        if (costo != null && costo.compareTo(BigDecimal.ZERO) > 0) {
-            this.valorActualActivos = this.valorActualActivos.add(costo);
-            this.modificado = LocalDateTime.now();
-        }
-    }
-
-    public void restarValorActivo(BigDecimal costo) {
-        if (costo != null && costo.compareTo(BigDecimal.ZERO) > 0) {
-            this.valorActualActivos = this.valorActualActivos.subtract(costo);
-            if (this.valorActualActivos.compareTo(BigDecimal.ZERO) < 0) {
-                this.valorActualActivos = BigDecimal.ZERO;
-            }
-            this.modificado = LocalDateTime.now();
-        }
     }
 
     public Long getId() {
@@ -148,4 +113,3 @@ public class Departamento {
         this.modificado = modificado;
     }
 }
-

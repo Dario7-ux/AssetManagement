@@ -1,57 +1,80 @@
 package org.example.assets.application.services;
 
 import org.example.assets.application.ports.in.CategoriaUseCase;
+import org.example.assets.application.ports.out.ActivoRepositoryPort;
 import org.example.assets.application.ports.out.CategoriaRepositoryPort;
 import org.example.assets.domain.exception.CategoriaNoEncontradaException;
 import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.Categoria;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 public class CategoriaService implements CategoriaUseCase {
+    private final CategoriaRepositoryPort categorias;
+    private final ActivoRepositoryPort activos;
 
-    private final CategoriaRepositoryPort categoriaRepositoryPort;
-
-    public CategoriaService(CategoriaRepositoryPort categoriaRepositoryPort) {
-        this.categoriaRepositoryPort = categoriaRepositoryPort;
+    public CategoriaService(CategoriaRepositoryPort categorias, ActivoRepositoryPort activos) {
+        this.categorias = categorias;
+        this.activos = activos;
     }
 
     @Override
     public Categoria registrar(Categoria categoria) {
-        if (categoria == null) {
-            throw new DatoInvalidoException("La categoria no puede ser nula");
-        }
-        if (categoria.getCodigo() == null || categoria.getCodigo().isBlank()) {
-            throw new DatoInvalidoException("El codigo de la categoria es obligatorio");
-        }
-        if (categoria.getNombre() == null || categoria.getNombre().isBlank()) {
-            throw new DatoInvalidoException("El nombre de la categoria es obligatorio");
-        }
+        validar(categoria);
+        validarUnicos(categoria, null);
+        return categorias.guardar(categoria);
+    }
 
-        categoriaRepositoryPort.buscarPorCodigo(categoria.getCodigo().trim()).ifPresent(c -> {
-            throw new ReglaNegocioException("Ya existe una categoria con el codigo '" + categoria.getCodigo() + "'");
-        });
+    @Override
+    public Categoria actualizar(Long id, Categoria cambios) {
+        Categoria anterior = buscarPorId(id);
+        validar(cambios);
+        validarUnicos(cambios, id);
+        cambios.setId(id);
+        cambios.setCreado(anterior.getCreado());
+        return categorias.guardar(cambios);
+    }
 
-        categoriaRepositoryPort.buscarPorNombre(categoria.getNombre().trim()).ifPresent(c -> {
-            throw new ReglaNegocioException("Ya existe una categoria con el nombre '" + categoria.getNombre() + "'");
-        });
+    private void validar(Categoria categoria) {
+        if (categoria == null || categoria.getCodigo() == null || categoria.getCodigo().isBlank()
+                || categoria.getNombre() == null || categoria.getNombre().isBlank()
+                || categoria.getVidaUtilAnios() == null || categoria.getVidaUtilAnios() < 1
+                || categoria.getTasaDepreciacionAnual() == null
+                || categoria.getStockMinimo() == null || categoria.getStockMinimo() < 0) {
+            throw new DatoInvalidoException("Codigo, nombre, vida util, depreciacion y stock minimo deben ser validos");
+        }
+    }
 
-        return categoriaRepositoryPort.guardar(categoria);
+    private void validarUnicos(Categoria categoria, Long id) {
+        categorias.buscarPorCodigo(categoria.getCodigo().trim())
+                .filter(c -> !c.getId().equals(id))
+                .ifPresent(c -> { throw new ReglaNegocioException("El codigo de categoria ya esta registrado"); });
+        categorias.buscarPorNombre(categoria.getNombre().trim())
+                .filter(c -> !c.getId().equals(id))
+                .ifPresent(c -> { throw new ReglaNegocioException("El nombre de categoria ya esta registrado"); });
+    }
+
+    @Override
+    @Transactional
+    public void eliminar(Long id) {
+        buscarPorId(id);
+        if (activos.existePorCategoriaId(id)) {
+            throw new ReglaNegocioException("No se puede eliminar una categoria asociada a activos");
+        }
+        categorias.eliminar(id);
     }
 
     @Override
     public Categoria buscarPorId(Long id) {
-        if (id == null) {
-            throw new DatoInvalidoException("El id de la categoria es obligatorio");
-        }
-        return categoriaRepositoryPort.buscarPorId(id)
+        if (id == null) throw new DatoInvalidoException("El id de la categoria es obligatorio");
+        return categorias.buscarPorId(id)
                 .orElseThrow(() -> new CategoriaNoEncontradaException("Categoria con id " + id + " no encontrada"));
     }
 
     @Override
     public List<Categoria> listarTodas() {
-        return categoriaRepositoryPort.listarTodas();
+        return categorias.listarTodas();
     }
 }
-

@@ -9,7 +9,7 @@ public class CategoriaMapper {
         if (entity == null) {
             return null;
         }
-        return new Categoria(
+        Categoria categoria = new Categoria(
                 entity.getId(),
                 entity.getCodigo(),
                 entity.getNombre(),
@@ -19,6 +19,8 @@ public class CategoriaMapper {
                 entity.getCreado(),
                 entity.getModificado()
         );
+        categoria.setStockMinimo(entity.getStockMinimo());
+        return categoria;
     }
 
     public static CategoriaEntity toEntity(Categoria domain) {
@@ -32,9 +34,9 @@ public class CategoriaMapper {
                 .descripcion(domain.getDescripcion())
                 .vidaUtilAnios(domain.getVidaUtilAnios())
                 .tasaDepreciacionAnual(domain.getTasaDepreciacionAnual())
+                .stockMinimo(domain.getStockMinimo())
                 .creado(domain.getCreado())
                 .modificado(domain.getModificado())
                 .build();
     }
 }
-

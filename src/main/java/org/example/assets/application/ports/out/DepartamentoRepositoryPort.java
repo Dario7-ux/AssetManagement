@@ -14,5 +14,8 @@ public interface DepartamentoRepositoryPort {
     Optional<Departamento> buscarPorCodigo(String codigo);
 
     List<Departamento> listarTodos();
-}
 
+    Optional<Departamento> buscarPorNombre(String nombre);
+
+    void eliminar(Long id);
+}

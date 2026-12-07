@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -24,7 +25,7 @@ public class DepartamentoRequest {
     private String edificio;
     private String piso;
 
-    @DecimalMin(value = "0.01", message = "El presupuesto maximo debe ser mayor a 0")
+    @DecimalMin(value = "0.01", message = "El presupuesto maximo debe ser mayor que cero")
     private BigDecimal presupuestoMaximo;
-}
 
+}

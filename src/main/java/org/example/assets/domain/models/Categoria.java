@@ -11,6 +11,7 @@ public class Categoria {
     private String descripcion;
     private Integer vidaUtilAnios;
     private BigDecimal tasaDepreciacionAnual;
+    private Integer stockMinimo;
     private LocalDateTime creado;
     private LocalDateTime modificado;
 
@@ -30,7 +31,11 @@ public class Categoria {
 
     public static Categoria nueva(String codigo, String nombre, String descripcion, Integer vidaUtilAnios, BigDecimal tasaDepreciacionAnual) {
         LocalDateTime ahora = LocalDateTime.now();
-        return new Categoria(null, codigo, nombre, descripcion, vidaUtilAnios != null ? vidaUtilAnios : 5, tasaDepreciacionAnual != null ? tasaDepreciacionAnual : new BigDecimal("20.00"), ahora, ahora);
+        Categoria categoria = new Categoria(null, codigo, nombre, descripcion,
+                vidaUtilAnios != null ? vidaUtilAnios : 5,
+                tasaDepreciacionAnual != null ? tasaDepreciacionAnual : new BigDecimal("20.00"), ahora, ahora);
+        categoria.stockMinimo = 1;
+        return categoria;
     }
 
     public Long getId() {
@@ -81,6 +86,9 @@ public class Categoria {
         this.tasaDepreciacionAnual = tasaDepreciacionAnual;
     }
 
+    public Integer getStockMinimo() { return stockMinimo; }
+    public void setStockMinimo(Integer stockMinimo) { this.stockMinimo = stockMinimo; }
+
     public LocalDateTime getCreado() {
         return creado;
     }
@@ -97,4 +105,3 @@ public class Categoria {
         this.modificado = modificado;
     }
 }
-

@@ -38,10 +38,19 @@ public class DepartamentoRepositoryAdapter implements DepartamentoRepositoryPort
     }
 
     @Override
+    public Optional<Departamento> buscarPorNombre(String nombre) {
+        return departamentoJpaRepository.findByNombre(nombre).map(DepartamentoMapper::toDomain);
+    }
+
+    @Override
+    public void eliminar(Long id) {
+        departamentoJpaRepository.deleteById(id);
+    }
+
+    @Override
     public List<Departamento> listarTodos() {
         return departamentoJpaRepository.findAll().stream()
                 .map(DepartamentoMapper::toDomain)
                 .toList();
     }
 }
-

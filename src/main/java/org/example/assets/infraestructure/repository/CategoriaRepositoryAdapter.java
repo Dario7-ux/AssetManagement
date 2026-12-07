@@ -49,5 +49,9 @@ public class CategoriaRepositoryAdapter implements CategoriaRepositoryPort {
                 .map(CategoriaMapper::toDomain)
                 .toList();
     }
-}
 
+    @Override
+    public void eliminar(Long id) {
+        categoriaJpaRepository.deleteById(id);
+    }
+}

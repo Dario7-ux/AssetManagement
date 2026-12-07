@@ -21,7 +21,6 @@ public class DepartamentoResponse {
     private String piso;
     private BigDecimal presupuestoMaximo;
     private BigDecimal valorActualActivos;
-    private BigDecimal presupuestoDisponible;
     private LocalDateTime creado;
+    private LocalDateTime modificado;
 }
-

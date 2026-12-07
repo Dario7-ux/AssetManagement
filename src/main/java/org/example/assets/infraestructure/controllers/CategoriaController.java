@@ -38,10 +38,28 @@ public class CategoriaController {
                 request.getVidaUtilAnios(),
                 request.getTasaDepreciacionAnual()
         );
+        nueva.setStockMinimo(request.getStockMinimo() == null ? 1 : request.getStockMinimo());
         Categoria guardada = categoriaUseCase.registrar(nueva);
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ActionResponse.ok("Categoria registrada exitosamente", DtoMapper.toCategoriaResponse(guardada)));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ActionResponse<CategoriaResponse>> actualizar(
+            @PathVariable Long id, @Valid @RequestBody CategoriaRequest request) {
+        Categoria cambios = Categoria.nueva(request.getCodigo(), request.getNombre(),
+                request.getDescripcion(), request.getVidaUtilAnios(), request.getTasaDepreciacionAnual());
+        cambios.setStockMinimo(request.getStockMinimo() == null ? 1 : request.getStockMinimo());
+        Categoria actualizada = categoriaUseCase.actualizar(id, cambios);
+        return ResponseEntity.ok(ActionResponse.ok("Categoria actualizada exitosamente",
+                DtoMapper.toCategoriaResponse(actualizada)));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ActionResponse<Void>> eliminar(@PathVariable Long id) {
+        categoriaUseCase.eliminar(id);
+        return ResponseEntity.ok(ActionResponse.ok("Categoria eliminada exitosamente", null));
     }
 
     @GetMapping
@@ -60,4 +78,3 @@ public class CategoriaController {
         return ResponseEntity.ok(ActionResponse.ok("Categoria encontrada", DtoMapper.toCategoriaResponse(categoria)));
     }
 }
-

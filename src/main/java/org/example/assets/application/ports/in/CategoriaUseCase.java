@@ -8,8 +8,11 @@ public interface CategoriaUseCase {
 
     Categoria registrar(Categoria categoria);
 
+    Categoria actualizar(Long id, Categoria categoria);
+
+    void eliminar(Long id);
+
     Categoria buscarPorId(Long id);
 
     List<Categoria> listarTodas();
 }
-

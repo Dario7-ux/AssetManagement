@@ -20,6 +20,6 @@ public class CategoriaResponse {
     private String descripcion;
     private Integer vidaUtilAnios;
     private BigDecimal tasaDepreciacionAnual;
+    private Integer stockMinimo;
     private LocalDateTime creado;
 }
-

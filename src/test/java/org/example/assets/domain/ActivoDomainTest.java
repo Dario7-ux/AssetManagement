@@ -1,7 +1,6 @@
 package org.example.assets.domain;
 
 import org.example.assets.domain.exception.ActivoNoDisponibleException;
-import org.example.assets.domain.exception.CupoDepartamentoExcedidoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,183 +13,97 @@ import java.time.LocalDate;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ActivoDomainTest {
-
-    private Categoria categoriaComputo;
-    private Departamento departamentoTI;
-    private Usuario usuarioCustodio;
+    private Categoria categoria;
+    private Empleado empleado;
+    private Usuario gestor;
 
     @BeforeEach
     void setUp() {
-        categoriaComputo = Categoria.nueva("COMP", "Equipos de Computo", "Laptops y computadoras", 3, new BigDecimal("33.33"));
-        categoriaComputo.setId(1L);
+        categoria = Categoria.nueva("COMP", "Equipos de Computo", "Laptops y computadoras",
+                3, new BigDecimal("33.33"));
+        categoria.setId(1L);
+        empleado = new Empleado();
+        empleado.setId(10L);
+        empleado.setActivo(true);
+        gestor = Usuario.nuevo("gestor1", "secret123", Rol.GESTOR);
+        gestor.setId(20L);
+    }
 
-        departamentoTI = Departamento.nuevo("TI-01", "Tecnologia de la Informacion", "Edificio Central", "Piso 3", new BigDecimal("10000.00"));
-        departamentoTI.setId(1L);
-
-        usuarioCustodio = Usuario.nuevo("empleado1", "secret123", Rol.USER);
-        usuarioCustodio.setId(10L);
+    private Activo nuevoActivo(String codigo) {
+        return Activo.nuevo(codigo, "Laptop Dell", "Dell", "Latitude", "SN-" + codigo,
+                new BigDecimal("1500.00"), "USD", LocalDate.now(),
+                LocalDate.now().plusYears(3), categoria);
     }
 
     @Test
     @DisplayName("Debe crear un activo valido con estado inicial DISPONIBLE")
-    void testCrearActivoExitoso() {
-        Activo activo = Activo.nuevo(
-                "ACT-001",
-                "Laptop Dell Latitude",
-                "Dell",
-                "5420",
-                "SN-12345",
-                new BigDecimal("1500.00"),
-                "USD",
-                LocalDate.now(),
-                LocalDate.now().plusYears(3),
-                categoriaComputo,
-                departamentoTI
-        );
-
-        assertNotNull(activo);
-        assertEquals("ACT-001", activo.getCodigoInventario());
+    void crearActivoDisponible() {
+        Activo activo = nuevoActivo("ACT-001");
         assertEquals(EstadoActivo.DISPONIBLE, activo.getEstado());
         assertEquals(new BigDecimal("1500.00"), activo.getCostoAdquisicion());
     }
 
     @Test
     @DisplayName("Debe cambiar el estado a ASIGNADO al crear una asignacion")
-    void testAsignarActivoDisponible() {
-        Activo activo = Activo.nuevo(
-                "ACT-002",
-                "MacBook Air M2",
-                "Apple",
-                "Air M2",
-                "SN-APPL-777",
-                new BigDecimal("1200.00"),
-                "USD",
-                LocalDate.now(),
-                LocalDate.now().plusYears(2),
-                categoriaComputo,
-                departamentoTI
-        );
-
-        Asignacion asignacion = Asignacion.nueva(activo, usuarioCustodio, LocalDate.now(), "Equipo para analista");
-
+    void asignarActivoDisponible() {
+        Activo activo = nuevoActivo("ACT-002");
+        Asignacion asignacion = Asignacion.nueva(activo, empleado, gestor, LocalDate.now(),
+                false, null, "Equipo para analista");
         assertEquals(EstadoActivo.ASIGNADO, activo.getEstado());
         assertEquals(EstadoAsignacion.ACTIVA, asignacion.getEstadoAsignacion());
-        assertEquals(usuarioCustodio, asignacion.getUsuario());
+        assertEquals(empleado, asignacion.getEmpleado());
+        assertEquals(gestor, asignacion.getGestor());
         assertNull(asignacion.getFechaDevolucion());
     }
 
     @Test
-    @DisplayName("Debe lanzar ActivoNoDisponibleException si se intenta asignar un activo que no esta DISPONIBLE")
-    void testAsignarActivoNoDisponible() {
-        Activo activo = Activo.nuevo(
-                "ACT-003",
-                "Servidor PowerEdge",
-                "Dell",
-                "R750",
-                "SN-SRV-999",
-                new BigDecimal("4000.00"),
-                "USD",
-                LocalDate.now(),
-                LocalDate.now().plusYears(5),
-                categoriaComputo,
-                departamentoTI
-        );
-
+    @DisplayName("Debe rechazar la asignacion de un activo que no esta DISPONIBLE")
+    void asignarActivoNoDisponible() {
+        Activo activo = nuevoActivo("ACT-003");
         activo.pasarAMantenimiento();
-        assertEquals(EstadoActivo.EN_MANTENIMIENTO, activo.getEstado());
-
-        assertThrows(ActivoNoDisponibleException.class, () ->
-                Asignacion.nueva(activo, usuarioCustodio, LocalDate.now(), "Intento invalido")
-        );
+        assertThrows(ActivoNoDisponibleException.class, () -> Asignacion.nueva(
+                activo, empleado, gestor, LocalDate.now(), false, null, "Intento invalido"));
     }
 
     @Test
-    @DisplayName("Debe devolver el activo y retornarlo a estado DISPONIBLE")
-    void testDevolverActivoExitoso() {
-        Activo activo = Activo.nuevo(
-                "ACT-004",
-                "Monitor UltraSharp 27",
-                "Dell",
-                "U2723QE",
-                "SN-MON-555",
-                new BigDecimal("600.00"),
-                "USD",
-                LocalDate.now(),
-                LocalDate.now().plusYears(3),
-                categoriaComputo,
-                departamentoTI
-        );
-
-        Asignacion asignacion = Asignacion.nueva(activo, usuarioCustodio, LocalDate.now(), "Prestamo temporal");
-        assertEquals(EstadoActivo.ASIGNADO, activo.getEstado());
-
-        asignacion.registrarDevolucion(LocalDate.now(), "Devuelto en perfecto estado");
-
+    @DisplayName("Debe finalizar la asignacion y devolver el activo a DISPONIBLE")
+    void devolverActivoExitoso() {
+        Activo activo = nuevoActivo("ACT-004");
+        Asignacion asignacion = Asignacion.nueva(activo, empleado, gestor, LocalDate.now(),
+                false, null, "Prestamo temporal");
+        asignacion.registrarDevolucion(LocalDate.now(), "Devuelto en perfecto estado", false);
         assertEquals(EstadoAsignacion.DEVUELTO, asignacion.getEstadoAsignacion());
         assertEquals(EstadoActivo.DISPONIBLE, activo.getEstado());
         assertNotNull(asignacion.getFechaDevolucion());
     }
 
     @Test
-    @DisplayName("Debe lanzar ReglaNegocioException si se intenta devolver una asignacion ya finalizada")
-    void testDevolverAsignacionYaFinalizada() {
-        Activo activo = Activo.nuevo(
-                "ACT-005",
-                "Teclado Mecanico MX",
-                "Logitech",
-                "MX Mechanical",
-                "SN-KB-111",
-                new BigDecimal("150.00"),
-                "USD",
-                LocalDate.now(),
-                LocalDate.now().plusYears(1),
-                categoriaComputo,
-                departamentoTI
-        );
-
-        Asignacion asignacion = Asignacion.nueva(activo, usuarioCustodio, LocalDate.now(), "Accesorios");
-        asignacion.registrarDevolucion(LocalDate.now(), "Primera devolucion");
-
-        assertThrows(ReglaNegocioException.class, () ->
-                asignacion.registrarDevolucion(LocalDate.now(), "Segunda devolucion")
-        );
+    @DisplayName("Debe mantener el activo en mantenimiento luego de la devolucion")
+    void devolverActivoConMantenimientoPendiente() {
+        Activo activo = nuevoActivo("ACT-004-M");
+        Asignacion asignacion = Asignacion.nueva(activo, empleado, gestor, LocalDate.now(),
+                false, null, "Equipo con novedad");
+        asignacion.registrarDevolucion(LocalDate.now(), "Reportado", true);
+        assertEquals(EstadoActivo.EN_MANTENIMIENTO, activo.getEstado());
     }
 
     @Test
-    @DisplayName("Debe lanzar CupoDepartamentoExcedidoException si se supera el presupuesto maximo")
-    void testValidarCupoDepartamentoExcedido() {
-        departamentoTI.setPresupuestoMaximo(new BigDecimal("5000.00"));
-        departamentoTI.setValorActualActivos(new BigDecimal("4500.00"));
-
-        BigDecimal costoNuevoActivo = new BigDecimal("800.00"); // 4500 + 800 = 5300 > 5000
-
-        assertThrows(CupoDepartamentoExcedidoException.class, () ->
-                departamentoTI.validarCupoDisponible(costoNuevoActivo)
-        );
+    @DisplayName("No debe permitir devolver dos veces una asignacion")
+    void devolverAsignacionYaFinalizada() {
+        Asignacion asignacion = Asignacion.nueva(nuevoActivo("ACT-005"), empleado, gestor,
+                LocalDate.now(), false, null, "Accesorios");
+        asignacion.registrarDevolucion(LocalDate.now(), "Primera devolucion", false);
+        assertThrows(ReglaNegocioException.class,
+                () -> asignacion.registrarDevolucion(LocalDate.now(), "Segunda devolucion", false));
     }
 
     @Test
     @DisplayName("No debe permitir reactivar un activo que fue dado de baja")
-    void testActivoDadoDeBajaNoReactivable() {
-        Activo activo = Activo.nuevo(
-                "ACT-006",
-                "Laptop Antigua",
-                "Lenovo",
-                "T430",
-                "SN-OLD-001",
-                new BigDecimal("800.00"),
-                "USD",
-                LocalDate.now().minusYears(8),
-                LocalDate.now().minusYears(5),
-                categoriaComputo,
-                departamentoTI
-        );
-
+    void activoDadoDeBajaNoReactivable() {
+        Activo activo = nuevoActivo("ACT-006");
         activo.darDeBaja();
         assertEquals(EstadoActivo.DE_BAJA, activo.getEstado());
-
         assertThrows(ReglaNegocioException.class, activo::liberarDeAsignacion);
         assertThrows(ReglaNegocioException.class, activo::pasarAMantenimiento);
     }
 }
-

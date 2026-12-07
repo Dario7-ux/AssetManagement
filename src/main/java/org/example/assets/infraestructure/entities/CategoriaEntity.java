@@ -34,6 +34,9 @@ public class CategoriaEntity {
     @Column(name = "tasa_depreciacion_anual", precision = 5, scale = 2, nullable = false)
     private BigDecimal tasaDepreciacionAnual;
 
+    @Column(name = "stock_minimo", nullable = false)
+    private Integer stockMinimo;
+
     @Column(name = "creado", updatable = false)
     private LocalDateTime creado;
 
@@ -54,6 +57,7 @@ public class CategoriaEntity {
         if (this.tasaDepreciacionAnual == null) {
             this.tasaDepreciacionAnual = new BigDecimal("20.00");
         }
+        if (this.stockMinimo == null) this.stockMinimo = 1;
     }
 
     @PreUpdate
@@ -61,4 +65,3 @@ public class CategoriaEntity {
         this.modificado = LocalDateTime.now();
     }
 }
-

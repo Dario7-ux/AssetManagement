@@ -29,5 +29,7 @@ public class CategoriaRequest {
 
     @DecimalMin(value = "0.01", message = "La tasa de depreciacion debe ser mayor a 0")
     private BigDecimal tasaDepreciacionAnual;
-}
 
+    @Min(value = 0, message = "El stock minimo no puede ser negativo")
+    private Integer stockMinimo;
+}

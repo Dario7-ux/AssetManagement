@@ -16,5 +16,6 @@ public interface CategoriaRepositoryPort {
     Optional<Categoria> buscarPorNombre(String nombre);
 
     List<Categoria> listarTodas();
-}
 
+    void eliminar(Long id);
+}
