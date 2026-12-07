@@ -31,40 +31,22 @@ public class UsuarioInicial {
     public CommandLineRunner inicializarUsuarioAdmin(UsuarioJpaRepository usuarioRepository, PasswordEncoder passwordEncoder) {
         return args -> {
             sincronizarUsuario(usuarioRepository, passwordEncoder, adminUsername, adminPassword, adminRole);
-            sincronizarUsuario(usuarioRepository, passwordEncoder, "operador", adminPassword, "USER");
-            sincronizarUsuario(usuarioRepository, passwordEncoder, "juan.perez", adminPassword, "USER");
         };
     }
 
     @Transactional
     public void sincronizarUsuario(UsuarioJpaRepository usuarioRepository, PasswordEncoder passwordEncoder,
                                    String username, String rawPassword, String rol) {
-        usuarioRepository.findByUsername(username).ifPresentOrElse(
-                existente -> {
-                    boolean coincide = passwordEncoder.matches(rawPassword, existente.getPassword());
-                    if (!coincide) {
-                        existente.setPassword(passwordEncoder.encode(rawPassword));
-                        existente.setRol(rol);
-                        existente.setModificado(LocalDateTime.now());
-                        usuarioRepository.saveAndFlush(existente);
-                        log.info("[USUARIO INICIAL] Password del usuario '{}' sincronizado con BCrypt para coincidir con '{}'", username, rawPassword);
-                    } else {
-                        log.info("[USUARIO INICIAL] Usuario '{}' ya tiene credenciales validas y activas.", username);
-                    }
-                },
-                () -> {
-                    UsuarioEntity nuevo = UsuarioEntity.builder()
-                            .username(username)
-                            .password(passwordEncoder.encode(rawPassword))
-                            .rol(rol)
-                            .activo(true)
-                            .creado(LocalDateTime.now())
-                            .modificado(LocalDateTime.now())
-                            .build();
-                    usuarioRepository.saveAndFlush(nuevo);
-                    log.info("[USUARIO INICIAL] Usuario '{}' creado exitosamente con rol '{}'", username, rol);
-                }
-        );
+        if (usuarioRepository.findByUsername(username).isPresent()) return;
+        UsuarioEntity nuevo = UsuarioEntity.builder()
+                .username(username)
+                .password(passwordEncoder.encode(rawPassword))
+                .rol(rol)
+                .activo(true)
+                .creado(LocalDateTime.now())
+                .modificado(LocalDateTime.now())
+                .build();
+        usuarioRepository.saveAndFlush(nuevo);
+        log.info("[USUARIO INICIAL] Usuario '{}' creado con rol '{}'", username, rol);
     }
 }
-

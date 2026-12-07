@@ -1,6 +1,5 @@
 package org.example.assets.infraestructure.securite;
 
-import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -8,21 +7,23 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.List;
 
 @Component
 public class JWTFilter extends OncePerRequestFilter {
 
     private final JWTService jwtService;
+    private final UsuarioDetailsService usuarioDetailsService;
 
-    public JWTFilter(JWTService jwtService) {
+    public JWTFilter(JWTService jwtService, UsuarioDetailsService usuarioDetailsService) {
         this.jwtService = jwtService;
+        this.usuarioDetailsService = usuarioDetailsService;
     }
 
     @Override
@@ -34,20 +35,22 @@ public class JWTFilter extends OncePerRequestFilter {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
             try {
-                Claims claims = jwtService.leer(token);
-                String rol = claims.get("rol", String.class);
-                String username = claims.getSubject();
-
-                if (username != null && rol != null) {
-                    String rolPrefijado = rol.startsWith("ROLE_") ? rol : "ROLE_" + rol;
+                String username = jwtService.leer(token).getSubject();
+                if (username != null) {
+                    UserDetails usuario = usuarioDetailsService.loadUserByUsername(username);
+                    if (!usuario.isEnabled()) {
+                        SecurityContextHolder.clearContext();
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
                     UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                            username,
+                            usuario.getUsername(),
                             null,
-                            List.of(new SimpleGrantedAuthority(rolPrefijado))
+                            usuario.getAuthorities()
                     );
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 }
-            } catch (JwtException | IllegalArgumentException e) {
+            } catch (JwtException | IllegalArgumentException | UsernameNotFoundException e) {
                 SecurityContextHolder.clearContext();
             }
         }
@@ -55,4 +58,3 @@ public class JWTFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 }
-

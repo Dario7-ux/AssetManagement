@@ -8,6 +8,7 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.example.assets.domain.models.Rol;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -29,16 +30,23 @@ public class UsuarioDetailsService implements UserDetailsService {
                     return new UsernameNotFoundException("Usuario no encontrado con username: " + username);
                 });
 
-        String rolLimpio = usuario.getRol() != null && usuario.getRol().startsWith("ROLE_")
-                ? usuario.getRol().substring(5)
-                : (usuario.getRol() != null ? usuario.getRol() : "USER");
+        String rolAlmacenado = usuario.getRol();
+        if (rolAlmacenado == null || rolAlmacenado.isBlank()) {
+            throw new UsernameNotFoundException("El usuario no tiene un rol valido");
+        }
+        String rolLimpio = switch (rolAlmacenado.replaceFirst("^ROLE_", "").toUpperCase()) {
+            case "ADMIN" -> Rol.ADMIN.name();
+            case "GESTOR", "MANAGER" -> Rol.GESTOR.name();
+            case "EMPLEADO", "EMPLOYEE", "USER" -> Rol.EMPLEADO.name();
+            default -> throw new UsernameNotFoundException("El usuario tiene un rol desconocido");
+        };
 
         log.info("[AUTH] Usuario cargado de BD: '{}' con rol '{}'", usuario.getUsername(), rolLimpio);
 
         return User.withUsername(usuario.getUsername())
                 .password(usuario.getPassword())
                 .roles(rolLimpio)
+                .disabled(!Boolean.TRUE.equals(usuario.getActivo()))
                 .build();
     }
 }
-
