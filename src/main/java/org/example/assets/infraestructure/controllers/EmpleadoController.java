@@ -9,6 +9,7 @@ import org.example.assets.infraestructure.controllers.dtos.EmpleadoRequest;
 import org.example.assets.infraestructure.controllers.dtos.EmpleadoResponse;
 import org.example.assets.infraestructure.controllers.dtos.EmpleadoSeleccionResponse;
 import org.example.assets.infraestructure.mappers.DtoMapper;
+import org.example.assets.infraestructure.mappers.EmpleadoMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -27,7 +28,7 @@ public class EmpleadoController {
 
     @PostMapping
     public ResponseEntity<ActionResponse<EmpleadoResponse>> crear(@Valid @RequestBody EmpleadoRequest request) {
-        Empleado guardado = empleados.registrar(toDomain(request));
+        Empleado guardado = empleados.registrar(EmpleadoMapper.toDomain(request));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ActionResponse.ok("Empleado creado", DtoMapper.toEmpleadoResponse(guardado)));
     }
@@ -56,23 +57,12 @@ public class EmpleadoController {
     public ResponseEntity<ActionResponse<EmpleadoResponse>> actualizar(
             @PathVariable Long id, @Valid @RequestBody EmpleadoRequest request) {
         return ResponseEntity.ok(ActionResponse.ok("Empleado actualizado",
-                DtoMapper.toEmpleadoResponse(empleados.actualizar(id, toDomain(request)))));
+                DtoMapper.toEmpleadoResponse(empleados.actualizar(id, EmpleadoMapper.toDomain(request)))));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<ActionResponse<Void>> eliminar(@PathVariable Long id) {
         empleados.eliminar(id);
         return ResponseEntity.ok(ActionResponse.ok("Empleado eliminado", null));
-    }
-
-    private Empleado toDomain(EmpleadoRequest request) {
-        Empleado empleado = new Empleado();
-        empleado.setCedula(request.getCedula());
-        empleado.setNombres(request.getNombres());
-        empleado.setApellidos(request.getApellidos());
-        empleado.setCargo(request.getCargo());
-        empleado.setDepartamentoId(request.getDepartamentoId());
-        empleado.setActivo(request.getActivo() == null || request.getActivo());
-        return empleado;
     }
 }

@@ -4,7 +4,7 @@ spring:
 
   profiles:
     active:
-    - postgres
+      - postgres
 
   jpa:
     hibernate:
@@ -30,5 +30,5 @@ assetmanagement:
   security:
     default-admin:
       username: ${ADMIN_USERNAME:admin}
-      password: ${ADMIN_PASSWORD:admin123}
+      password: ${ADMIN_PASSWORD:admin}
       role: ADMIN
