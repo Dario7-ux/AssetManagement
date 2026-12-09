@@ -68,6 +68,10 @@ public class Activo {
         if (fechaAdquisicion == null) {
             throw new DatoInvalidoException("La fecha de adquisicion es obligatoria");
         }
+        if (finGarantia != null && !finGarantia.isAfter(fechaAdquisicion)) {
+            throw new DatoInvalidoException(
+                    "La fecha de fin de garantia debe ser posterior a la fecha de adquisicion");
+        }
         if (categoria == null) {
             throw new DatoInvalidoException("El activo debe pertenecer a una categoria valida");
         }

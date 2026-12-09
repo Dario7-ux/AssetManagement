@@ -106,4 +106,19 @@ class ActivoDomainTest {
         assertThrows(ReglaNegocioException.class, activo::liberarDeAsignacion);
         assertThrows(ReglaNegocioException.class, activo::pasarAMantenimiento);
     }
+
+    @Test
+    @DisplayName("Debe rechazar un fin de garantia igual o anterior a la fecha de adquisicion")
+    void rechazarGarantiaAnteriorAAdquisicion() {
+        LocalDate adquisicion = LocalDate.of(2026, 1, 15);
+        assertThrows(org.example.assets.domain.exception.DatoInvalidoException.class, () ->
+                Activo.nuevo("ACT-900", "Laptop", "Dell", "Latitude", "SN-900",
+                        new BigDecimal("100"), "USD", adquisicion, adquisicion, categoria));
+        assertThrows(org.example.assets.domain.exception.DatoInvalidoException.class, () ->
+                Activo.nuevo("ACT-901", "Laptop", "Dell", "Latitude", "SN-901",
+                        new BigDecimal("100"), "USD", adquisicion, adquisicion.minusDays(1), categoria));
+        assertDoesNotThrow(() ->
+                Activo.nuevo("ACT-902", "Laptop", "Dell", "Latitude", "SN-902",
+                        new BigDecimal("100"), "USD", adquisicion, null, categoria));
+    }
 }
