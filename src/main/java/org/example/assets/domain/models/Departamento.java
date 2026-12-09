@@ -1,5 +1,8 @@
 package org.example.assets.domain.models;
 
+import org.example.assets.domain.exception.DatoInvalidoException;
+import org.example.assets.domain.exception.ReglaNegocioException;
+
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -111,5 +114,50 @@ public class Departamento {
 
     public void setModificado(LocalDateTime modificado) {
         this.modificado = modificado;
+    }
+
+    // ===================== Reglas de negocio =====================
+
+    /** Valida los datos obligatorios del departamento. */
+    public void validar() {
+        if (codigo == null || codigo.isBlank() || nombre == null || nombre.isBlank()) {
+            throw new DatoInvalidoException("El código y el nombre del departamento son obligatorios");
+        }
+    }
+
+    /**
+     * Regla 1: el costo de un activo nuevo no puede superar el presupuesto disponible
+     * (presupuesto máximo menos lo ya consumido en activos asignados).
+     */
+    public void validarPresupuestoDisponible(BigDecimal consumido, BigDecimal costoActivo) {
+        if (presupuestoMaximo == null || presupuestoMaximo.signum() <= 0) return;
+        BigDecimal costo = costoActivo != null ? costoActivo : BigDecimal.ZERO;
+        BigDecimal usado = consumido != null ? consumido : BigDecimal.ZERO;
+        BigDecimal disponible = presupuestoMaximo.subtract(usado).max(BigDecimal.ZERO);
+        if (costo.compareTo(disponible) > 0) {
+            throw new ReglaNegocioException(String.format(
+                    "El departamento %s no tiene presupuesto suficiente: disponible %s USD, costo del activo %s USD",
+                    nombre, dinero(disponible), dinero(costo)));
+        }
+    }
+
+    /** Regla 2: el presupuesto máximo no puede quedar por debajo de lo ya invertido en activos. */
+    public void validarNuevoPresupuesto(BigDecimal nuevoPresupuesto) {
+        BigDecimal usado = valorActualActivos != null ? valorActualActivos : BigDecimal.ZERO;
+        if (nuevoPresupuesto != null && nuevoPresupuesto.compareTo(usado) < 0) {
+            throw new ReglaNegocioException(String.format(
+                    "El presupuesto no puede ser menor a lo ya invertido en activos (%s USD)", dinero(usado)));
+        }
+    }
+
+    /** Regla 3: un departamento con empleados no se puede eliminar. */
+    public void validarEliminacion(boolean tieneEmpleados) {
+        if (tieneEmpleados) {
+            throw new ReglaNegocioException("No se puede eliminar el departamento '" + nombre + "' porque tiene empleados asociados");
+        }
+    }
+
+    private static String dinero(BigDecimal valor) {
+        return valor.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 }

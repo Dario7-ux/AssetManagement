@@ -24,17 +24,12 @@ public class DepartamentoService implements DepartamentoUseCase {
     @Override
     public Departamento registrar(Departamento departamento) {
         if (departamento == null) {
-            throw new DatoInvalidoException("El departamento no puede ser nulo");
+            throw new DatoInvalidoException("El departamento es obligatorio");
         }
-        if (departamento.getCodigo() == null || departamento.getCodigo().isBlank()) {
-            throw new DatoInvalidoException("El codigo del departamento es obligatorio");
-        }
-        if (departamento.getNombre() == null || departamento.getNombre().isBlank()) {
-            throw new DatoInvalidoException("El nombre del departamento es obligatorio");
-        }
+        departamento.validar();
 
         departamentoRepositoryPort.buscarPorCodigo(departamento.getCodigo().trim()).ifPresent(d -> {
-            throw new ReglaNegocioException("Ya existe un departamento con el codigo '" + departamento.getCodigo() + "'");
+            throw new ReglaNegocioException("Ya existe un departamento con el código '" + departamento.getCodigo() + "'");
         });
         departamentoRepositoryPort.buscarPorNombre(departamento.getNombre().trim()).ifPresent(d -> {
             throw new ReglaNegocioException("Ya existe un departamento con el nombre '" + departamento.getNombre() + "'");
@@ -49,34 +44,31 @@ public class DepartamentoService implements DepartamentoUseCase {
         validarNombreCodigo(departamento);
         departamentoRepositoryPort.buscarPorCodigo(departamento.getCodigo().trim())
                 .filter(d -> !d.getId().equals(id))
-                .ifPresent(d -> { throw new ReglaNegocioException("El codigo del departamento ya esta en uso"); });
+                .ifPresent(d -> { throw new ReglaNegocioException("El código del departamento ya está en uso"); });
         departamentoRepositoryPort.buscarPorNombre(departamento.getNombre().trim())
                 .filter(d -> !d.getId().equals(id))
-                .ifPresent(d -> { throw new ReglaNegocioException("El nombre del departamento ya esta en uso"); });
+                .ifPresent(d -> { throw new ReglaNegocioException("El nombre del departamento ya está en uso"); });
         departamento.setId(id);
         if (departamento.getPresupuestoMaximo() == null
                 || departamento.getPresupuestoMaximo().compareTo(java.math.BigDecimal.ZERO) <= 0) {
             departamento.setPresupuestoMaximo(anterior.getPresupuestoMaximo());
         }
+        anterior.validarNuevoPresupuesto(departamento.getPresupuestoMaximo());
         departamento.setValorActualActivos(anterior.getValorActualActivos());
         departamento.setCreado(anterior.getCreado());
         return departamentoRepositoryPort.guardar(departamento);
     }
 
     private void validarNombreCodigo(Departamento departamento) {
-        if (departamento == null || departamento.getCodigo() == null || departamento.getCodigo().isBlank()
-                || departamento.getNombre() == null || departamento.getNombre().isBlank()) {
-            throw new DatoInvalidoException("Codigo y nombre son obligatorios");
-        }
+        if (departamento == null) throw new DatoInvalidoException("El departamento es obligatorio");
+        departamento.validar();
     }
 
     @Override
     @Transactional
     public void eliminar(Long id) {
-        buscarPorId(id);
-        if (empleadoOut.existePorDepartamento(id)) {
-            throw new ReglaNegocioException("No se puede eliminar un departamento asociado a empleados");
-        }
+        Departamento departamento = buscarPorId(id);
+        departamento.validarEliminacion(empleadoOut.existePorDepartamento(id));
         departamentoRepositoryPort.eliminar(id);
     }
 

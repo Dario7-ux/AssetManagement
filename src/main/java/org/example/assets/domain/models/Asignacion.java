@@ -55,14 +55,14 @@ public class Asignacion {
             throw new DatoInvalidoException("El gestor autenticado debe estar activo");
         }
         if (prestamo && fechaLimiteDevolucion == null) {
-            throw new DatoInvalidoException("La fecha limite es obligatoria para prestamos");
+            throw new DatoInvalidoException("La fecha límite es obligatoria para préstamos");
         }
         if (!prestamo && fechaLimiteDevolucion != null) {
-            throw new DatoInvalidoException("Solo los prestamos tienen fecha limite");
+            throw new DatoInvalidoException("Solo los préstamos tienen fecha límite");
         }
         if (fechaLimiteDevolucion != null && fechaAsignacion != null
                 && fechaLimiteDevolucion.isBefore(fechaAsignacion)) {
-            throw new DatoInvalidoException("La fecha limite no puede ser anterior a la asignacion");
+            throw new DatoInvalidoException("La fecha límite no puede ser anterior a la asignación");
         }
 
         // Valida que el activo este disponible y lo marca como asignado
@@ -93,7 +93,7 @@ public class Asignacion {
     public void registrarDevolucion(LocalDate fechaDevolucion, String observacionesDevolucion,
                                     boolean mantenimientoPendiente) {
         if (this.estadoAsignacion == EstadoAsignacion.DEVUELTO) {
-            throw new ReglaNegocioException("Esta asignacion ya fue finalizada anteriormente");
+            throw new ReglaNegocioException("Esta asignación ya fue finalizada anteriormente");
         }
         this.fechaDevolucion = (fechaDevolucion != null) ? fechaDevolucion : LocalDate.now();
         this.estadoAsignacion = EstadoAsignacion.DEVUELTO;

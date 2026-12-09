@@ -56,7 +56,7 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
             Long categoriaId) {
 
         Categoria categoria = categoriaRepositoryPort.buscarPorId(categoriaId)
-                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoria con id " + categoriaId + " no encontrada"));
+                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoría con id " + categoriaId + " no encontrada"));
 
         String monedaFinal = (moneda != null && !moneda.isBlank()) ? moneda.trim().toUpperCase() : "USD";
         BigDecimal costoBase = costo;
@@ -90,15 +90,15 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
 
         // Validar unicidad de codigo de inventario y numero de serie
         if (activoRepositoryPort.buscarPorCodigoInventario(activo.getCodigoInventario()).isPresent()) {
-            throw new ReglaNegocioException("Ya existe un activo registrado con el codigo de inventario '" + activo.getCodigoInventario() + "'");
+            throw new ReglaNegocioException("Ya existe un activo registrado con el código de inventario '" + activo.getCodigoInventario() + "'");
         }
         if (activoRepositoryPort.buscarPorNumeroSerie(activo.getNumeroSerie()).isPresent()) {
-            throw new ReglaNegocioException("Ya existe un activo registrado con el numero de serie '" + activo.getNumeroSerie() + "'");
+            throw new ReglaNegocioException("Ya existe un activo registrado con el número de serie '" + activo.getNumeroSerie() + "'");
         }
 
         Long catId = activo.getCategoria().getId();
         Categoria categoria = categoriaRepositoryPort.buscarPorId(catId)
-                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoria con id " + catId + " no encontrada"));
+                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoría con id " + catId + " no encontrada"));
 
         activo.setCategoria(categoria);
         return activoRepositoryPort.guardar(activo);
@@ -118,18 +118,18 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
     public Activo actualizar(Long id, Activo cambios) {
         Activo existente = buscarPorId(id);
         if (cambios == null || cambios.getCategoria() == null || cambios.getCategoria().getId() == null) {
-            throw new DatoInvalidoException("Los datos del activo y su categoria son obligatorios");
+            throw new DatoInvalidoException("Los datos del activo y su categoría son obligatorios");
         }
         if (activoRepositoryPort.buscarPorCodigoInventario(cambios.getCodigoInventario())
                 .filter(a -> !a.getId().equals(id)).isPresent()) {
-            throw new ReglaNegocioException("El codigo de inventario ya esta en uso");
+            throw new ReglaNegocioException("El código de inventario ya está en uso");
         }
         if (activoRepositoryPort.buscarPorNumeroSerie(cambios.getNumeroSerie())
                 .filter(a -> !a.getId().equals(id)).isPresent()) {
-            throw new ReglaNegocioException("El numero de serie ya esta en uso");
+            throw new ReglaNegocioException("El número de serie ya está en uso");
         }
         Categoria categoria = categoriaRepositoryPort.buscarPorId(cambios.getCategoria().getId())
-                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoria no encontrada"));
+                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoría no encontrada"));
         Activo actualizado = Activo.nuevo(cambios.getCodigoInventario(), cambios.getNombre(),
                 cambios.getMarca(), cambios.getModelo(), cambios.getNumeroSerie(),
                 cambios.getCostoAdquisicion(), cambios.getMoneda(), cambios.getFechaAdquisicion(),
@@ -179,11 +179,11 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
         boolean asignacionActiva = asignacionRepositoryPort.buscarActivaPorActivoId(activoId).isPresent();
         boolean mantenimientoPendiente = mantenimientoRepositoryPort.existeNoResueltoPorActivo(activoId);
         if (nuevoEstado == EstadoActivo.ASIGNADO && !asignacionActiva) {
-            throw new ReglaNegocioException("Un activo solo puede quedar asignado mediante una asignacion activa");
+            throw new ReglaNegocioException("Un activo solo puede quedar asignado mediante una asignación activa");
         }
         if (asignacionActiva && nuevoEstado != EstadoActivo.ASIGNADO
                 && nuevoEstado != EstadoActivo.EN_MANTENIMIENTO) {
-            throw new ReglaNegocioException("No se puede liberar un activo que mantiene una asignacion activa");
+            throw new ReglaNegocioException("No se puede liberar un activo que mantiene una asignación activa");
         }
         if (mantenimientoPendiente && (nuevoEstado == EstadoActivo.DISPONIBLE
                 || nuevoEstado == EstadoActivo.ASIGNADO)) {
@@ -205,7 +205,7 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
     public void eliminar(Long id) {
         buscarPorId(id);
         if (asignacionRepositoryPort.existePorActivo(id) || mantenimientoRepositoryPort.existePorActivo(id)) {
-            throw new ReglaNegocioException("No se puede eliminar un activo con asignaciones o mantenimientos historicos");
+            throw new ReglaNegocioException("No se puede eliminar un activo con asignaciones o mantenimientos históricos");
         }
         activoRepositoryPort.eliminar(id);
     }

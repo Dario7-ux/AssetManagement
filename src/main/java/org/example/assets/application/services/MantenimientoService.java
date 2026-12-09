@@ -37,16 +37,11 @@ public class MantenimientoService implements MantenimientoUseCase {
         }
         Activo activo = activos.buscarPorIdConBloqueo(activoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Activo no encontrado"));
-        if (activo.getEstado() == EstadoActivo.DE_BAJA) {
-            throw new ReglaNegocioException("No se puede reportar mantenimiento para un activo dado de baja");
-        }
         Empleado empleado = empleados.buscarPorId(empleadoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empleado no encontrado"));
-        asignaciones.buscarActivaPorActivoId(activoId).ifPresent(asignacion -> {
-            if (asignacion.getEmpleado() == null || !empleadoId.equals(asignacion.getEmpleado().getId())) {
-                throw new ReglaNegocioException("El reporte debe pertenecer al empleado con la asignacion activa");
-            }
-        });
+        asignaciones.buscarActivaPorActivoId(activoId).ifPresent(asignacion ->
+                Mantenimiento.validarReportante(empleadoId,
+                        asignacion.getEmpleado() != null ? asignacion.getEmpleado().getId() : -1L));
         Mantenimiento mantenimiento = Mantenimiento.reportar(activo, empleado, tipo, descripcion);
         if (usuarioId != null) {
             mantenimiento.setUsuario(usuarios.buscarPorId(usuarioId)
@@ -63,22 +58,9 @@ public class MantenimientoService implements MantenimientoUseCase {
         if (nuevoEstado == null) throw new DatoInvalidoException("El nuevo estado es obligatorio");
         Mantenimiento mantenimiento = mantenimientos.buscarPorId(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Mantenimiento no encontrado"));
-        if (mantenimiento.getEstado() == EstadoMantenimiento.RESUELTO) {
-            throw new ReglaNegocioException("Un mantenimiento resuelto no puede reabrirse");
-        }
-        if (mantenimiento.getEstado() == EstadoMantenimiento.ABIERTO
-                && nuevoEstado != EstadoMantenimiento.EN_PROCESO) {
-            throw new ReglaNegocioException("Un mantenimiento abierto debe pasar a EN_PROCESO");
-        }
-        if (mantenimiento.getEstado() == EstadoMantenimiento.EN_PROCESO
-                && nuevoEstado != EstadoMantenimiento.RESUELTO) {
-            throw new ReglaNegocioException("Un mantenimiento en proceso solo puede pasar a RESUELTO");
-        }
         Usuario gestor = usuarios.buscarPorId(usuarioId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario autenticado no encontrado"));
-        mantenimiento.setUsuario(gestor);
-        mantenimiento.setEstado(nuevoEstado);
-        if (nuevoEstado == EstadoMantenimiento.RESUELTO) mantenimiento.setFechaResolucion(LocalDateTime.now());
+        mantenimiento.cambiarEstado(nuevoEstado, gestor);
         Mantenimiento actualizado = mantenimientos.guardar(mantenimiento);
         if (nuevoEstado == EstadoMantenimiento.RESUELTO
                 && !mantenimientos.existeNoResueltoPorActivo(mantenimiento.getActivo().getId())) {

@@ -54,26 +54,26 @@ public class Activo {
                                LocalDate fechaAdquisicion, LocalDate finGarantia,
                                Categoria categoria) {
         if (codigoInventario == null || codigoInventario.isBlank()) {
-            throw new DatoInvalidoException("El codigo de inventario es obligatorio");
+            throw new DatoInvalidoException("El código de inventario es obligatorio");
         }
         if (nombre == null || nombre.isBlank()) {
             throw new DatoInvalidoException("El nombre del activo es obligatorio");
         }
         if (numeroSerie == null || numeroSerie.isBlank()) {
-            throw new DatoInvalidoException("El numero de serie es obligatorio");
+            throw new DatoInvalidoException("El número de serie es obligatorio");
         }
         if (costoAdquisicion == null || costoAdquisicion.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new DatoInvalidoException("El costo de adquisicion debe ser mayor a cero");
+            throw new DatoInvalidoException("El costo de adquisición debe ser mayor a cero");
         }
         if (fechaAdquisicion == null) {
-            throw new DatoInvalidoException("La fecha de adquisicion es obligatoria");
+            throw new DatoInvalidoException("La fecha de adquisición es obligatoria");
         }
         if (finGarantia != null && !finGarantia.isAfter(fechaAdquisicion)) {
             throw new DatoInvalidoException(
-                    "La fecha de fin de garantia debe ser posterior a la fecha de adquisicion");
+                    "La fecha de fin de garantía debe ser posterior a la fecha de adquisición");
         }
         if (categoria == null) {
-            throw new DatoInvalidoException("El activo debe pertenecer a una categoria valida");
+            throw new DatoInvalidoException("El activo debe pertenecer a una categoría válida");
         }
 
         LocalDateTime ahora = LocalDateTime.now();

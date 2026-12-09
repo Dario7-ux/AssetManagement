@@ -39,9 +39,7 @@ public class UsuarioService implements UsuarioIn {
         if (usuario.getUsername() == null || usuario.getUsername().isBlank()) {
             throw new DatoInvalidoException("El username es obligatorio");
         }
-        if (usuario.getPassword() == null || usuario.getPassword().isBlank()) {
-            throw new DatoInvalidoException("La contrasena es obligatoria");
-        }
+        Usuario.validarContrasena(usuario.getPassword());
         validarRolEmpleado(usuario.getRol(), usuario.getEmpleado() != null ? usuario.getEmpleado().getId() : null);
 
         usuarioOut.buscarPorUsername(usuario.getUsername().trim()).ifPresent(u -> {
@@ -49,7 +47,7 @@ public class UsuarioService implements UsuarioIn {
         });
         if (usuario.getEmail() != null && !usuario.getEmail().isBlank()) {
             usuarioOut.buscarPorEmail(usuario.getEmail().trim()).ifPresent(u -> {
-                throw new ReglaNegocioException("El email ya esta registrado");
+                throw new ReglaNegocioException("El email ya está registrado");
             });
         }
         usuario.setEmail(usuario.getEmail() == null || usuario.getEmail().isBlank()
@@ -63,9 +61,6 @@ public class UsuarioService implements UsuarioIn {
             if (usuarioOut.existePorEmpleadoId(empleadoId)) {
                 throw new ReglaNegocioException("El empleado ya tiene una cuenta vinculada");
             }
-        }
-        if (usuario.getPassword() == null || usuario.getPassword().isBlank()) {
-            throw new DatoInvalidoException("La contrasena es obligatoria");
         }
         usuario.setPassword(passwordOut.encode(usuario.getPassword()));
 
@@ -89,10 +84,7 @@ public class UsuarioService implements UsuarioIn {
 
         Long empleadoId = cambios.getEmpleado() != null ? cambios.getEmpleado().getId() : null;
         validarRolEmpleado(cambios.getRol(), empleadoId);
-        if (esUltimoAdminActivo(existente)
-                && (cambios.getRol() != org.example.assets.domain.models.Rol.ADMIN || !cambios.isActivo())) {
-            throw new ReglaNegocioException("No se puede desactivar ni cambiar el rol del ultimo administrador activo");
-        }
+        existente.validarCambioDeRolOEstado(esUltimoAdminActivo(existente), cambios.getRol(), cambios.isActivo());
         if (empleadoId != null) {
             if (!empleadoOut.existePorId(empleadoId)) throw new RecursoNoEncontradoException("Empleado no encontrado");
             if (usuarioOut.existePorEmpleadoIdExcluyendoUsuario(empleadoId, id)) {
@@ -108,6 +100,7 @@ public class UsuarioService implements UsuarioIn {
         existente.setEmpleado(empleadoId == null ? null : empleadoOut.buscarPorId(empleadoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empleado no encontrado")));
         if (cambios.getPassword() != null && !cambios.getPassword().isBlank()) {
+            Usuario.validarContrasena(cambios.getPassword());
             existente.setPassword(passwordOut.encode(cambios.getPassword()));
         }
         return usuarioOut.guardar(existente);
@@ -127,7 +120,10 @@ public class UsuarioService implements UsuarioIn {
         }
         usuario.setUsername(username.trim());
         if (email != null) usuario.setEmail(email.isBlank() ? null : email.trim());
-        if (password != null && !password.isBlank()) usuario.setPassword(passwordOut.encode(password));
+        if (password != null && !password.isBlank()) {
+            Usuario.validarContrasena(password);
+            usuario.setPassword(passwordOut.encode(password));
+        }
         if (usuario.getEmpleado() != null && (nombres != null || apellidos != null)) {
             if (nombres != null && !nombres.isBlank()) usuario.getEmpleado().setNombres(nombres.trim());
             if (apellidos != null && !apellidos.isBlank()) usuario.getEmpleado().setApellidos(apellidos.trim());
@@ -137,22 +133,15 @@ public class UsuarioService implements UsuarioIn {
     }
 
     private void validarRolEmpleado(org.example.assets.domain.models.Rol rol, Long empleadoId) {
-        if (rol == null) throw new DatoInvalidoException("El rol es obligatorio");
-        if (rol == org.example.assets.domain.models.Rol.EMPLEADO && empleadoId == null) {
-            throw new DatoInvalidoException("Las cuentas EMPLEADO deben vincularse con un empleado");
-        }
+        Usuario.validarRolEmpleado(rol, empleadoId);
     }
 
     @Override
     @Transactional
     public void eliminar(Long id) {
         Usuario existente = buscarPorId(id);
-        if (esUltimoAdminActivo(existente)) {
-            throw new ReglaNegocioException("No se puede eliminar el ultimo administrador activo");
-        }
-        if (asignacionOut.existePorGestor(id) || mantenimientoOut.existePorUsuario(id)) {
-            throw new ReglaNegocioException("No se puede eliminar un usuario vinculado a historial de asignaciones o mantenimientos");
-        }
+        existente.validarEliminacion(esUltimoAdminActivo(existente),
+                asignacionOut.existePorGestor(id) || mantenimientoOut.existePorUsuario(id));
         usuarioOut.eliminar(id);
     }
 

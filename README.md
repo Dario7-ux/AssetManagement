@@ -55,27 +55,94 @@ Estados disponibles:
 
 ## Reglas de negocio
 
-- El código de inventario y el número de serie de un activo deben ser únicos.
-- Solo se puede asignar un activo disponible, sin mantenimiento pendiente y sin otra asignación activa.
-- Solo `ADMIN` o `GESTOR` pueden asignar activos o devolverlos.
-- Las asignaciones pueden ser permanentes o préstamos con fecha límite.
-- Una devolución registra la fecha, observaciones y devuelve el activo a `DISPONIBLE`; si tiene mantenimiento pendiente, lo mantiene en `EN_MANTENIMIENTO`.
+Las reglas viven en las clases del **dominio** (`domain/models`). Los servicios de aplicación (`application/services`) solo consultan los puertos de salida (repositorios) para obtener los datos que la regla necesita y luego invocan al método del dominio. Cada regla lanza su propia excepción con un mensaje en español:
+
+- `ReglaNegocioException` → la operación viola una regla del negocio.
+- `DatoInvalidoException` → faltan datos obligatorios o tienen un formato inválido.
+- `ActivoNoDisponibleException` → el activo no está disponible para asignarse.
+
+El `GlobalExceptionHandler` las convierte en una respuesta HTTP `400` con el mensaje, y el frontend en Angular lo muestra al usuario.
+
+### Activo — `Activo.java`
+
+| # | Regla | Método |
+|---|---|---|
+| 1 | El costo de adquisición debe ser mayor a cero. | `Activo.nuevo` |
+| 2 | La fecha de fin de garantía debe ser posterior a la fecha de adquisición. | `Activo.nuevo` |
+| 3 | Solo se puede asignar un activo en estado `DISPONIBLE`. | `validarDisponibleParaAsignacion` |
+| 4 | Un activo dado de baja no puede reactivarse. | `liberarDeAsignacion` |
+| 5 | Un activo dado de baja no puede enviarse a mantenimiento. | `pasarAMantenimiento` |
+
+Complementan en `ActivoService`: código de inventario y número de serie únicos; un activo con asignaciones o mantenimientos históricos no puede eliminarse.
+
+### Asignación — `Asignacion.java`
+
+| # | Regla | Método |
+|---|---|---|
+| 1 | Un préstamo requiere fecha límite de devolución. | `Asignacion.nueva` |
+| 2 | Solo los préstamos pueden tener fecha límite. | `Asignacion.nueva` |
+| 3 | La fecha límite no puede ser anterior a la fecha de asignación. | `Asignacion.nueva` |
+| 4 | Una asignación ya devuelta no puede devolverse otra vez. | `registrarDevolucion` |
+
+Complementan en `AsignacionService`: un activo no puede tener dos asignaciones activas; solo `ADMIN` o `GESTOR` asignan; no se asigna un activo con mantenimiento pendiente; se valida el presupuesto del departamento del empleado.
+
+### Departamento — `Departamento.java`
+
+| # | Regla | Método |
+|---|---|---|
+| 1 | No se puede asignar un activo a un empleado si su costo supera el **presupuesto disponible** del departamento (presupuesto máximo − costo de los activos ya asignados a sus empleados). Aplica a asignaciones permanentes y préstamos. | `validarPresupuestoDisponible` |
+| 2 | El presupuesto máximo no puede quedar por debajo de lo ya invertido en activos. | `validarNuevoPresupuesto` |
+| 3 | Un departamento con empleados no puede eliminarse. | `validarEliminacion` |
+
+El valor actual en activos (`valorActualActivos`) se recalcula con las asignaciones activas cada vez que se asigna o se devuelve un activo. Código y nombre del departamento deben ser únicos (`DepartamentoService`).
+
+### Empleado — `Empleado.java`
+
+| # | Regla | Método |
+|---|---|---|
+| 1 | La cédula debe ser una **cédula ecuatoriana válida**: 10 dígitos, provincia `01`–`24` (o `30` para ecuatorianos en el exterior), tercer dígito menor a 6 y dígito verificador correcto (algoritmo módulo 10). | `validarCedula` / `esCedulaValida` |
+| 2 | Un empleado con activos asignados no puede desactivarse ni cambiarse de departamento (sus activos cuentan en el presupuesto de su departamento). | `validarCambios` |
+| 3 | Un empleado con cuenta de usuario o con historial de asignaciones o mantenimientos no puede eliminarse. | `validarEliminacion` |
+
+La cédula además debe ser única (`EmpleadoService`).
+
+### Categoría — `Categoria.java`
+
+| # | Regla | Método |
+|---|---|---|
+| 1 | La vida útil debe estar entre 1 y 50 años. | `validarVidaUtil` |
+| 2 | La tasa de depreciación anual debe estar entre 0 % y 100 %. | `validarTasaDepreciacion` |
+| 3 | El stock mínimo no puede ser negativo. | `validarStockMinimo` |
+| 4 | Una categoría con activos asociados no puede eliminarse. | `validarEliminacion` |
+
+Código y nombre de la categoría deben ser únicos (`CategoriaService`).
+
+### Usuario — `Usuario.java`
+
+| # | Regla | Método |
+|---|---|---|
+| 1 | La contraseña debe tener al menos 6 caracteres. | `validarContrasena` |
+| 2 | Una cuenta con rol `EMPLEADO` debe estar vinculada a un empleado. | `validarRolEmpleado` |
+| 3 | El último administrador activo no puede desactivarse ni perder su rol. | `validarCambioDeRolOEstado` |
+| 4 | No se puede eliminar al último administrador activo ni a un usuario con historial como gestor o responsable de mantenimiento. | `validarEliminacion` |
+
+Username y email deben ser únicos, y un empleado solo puede tener una cuenta (`UsuarioService`).
+
+### Mantenimiento — `Mantenimiento.java`
+
+| # | Regla | Método |
+|---|---|---|
+| 1 | Solo un empleado activo puede reportar un mantenimiento. | `Mantenimiento.reportar` |
+| 2 | No se puede reportar mantenimiento de un activo dado de baja. | `Mantenimiento.reportar` |
+| 3 | El estado sigue el flujo `ABIERTO` → `EN_PROCESO` → `RESUELTO`; no se saltan estados y un mantenimiento resuelto no se reabre. | `cambiarEstado` |
+| 4 | Solo el empleado que tiene asignado el activo puede reportar su mantenimiento. | `validarReportante` |
+
+Al resolver el último mantenimiento pendiente, el activo vuelve a `DISPONIBLE` o `ASIGNADO` según tenga una asignación activa (`MantenimientoService`).
+
+### Otras reglas
+
 - Los empleados solo ven sus activos, asignaciones, mantenimientos y su departamento.
-- Un activo con mantenimiento pendiente no puede habilitarse ni asignarse.
-- Un activo de baja no puede asignarse ni enviarse nuevamente a mantenimiento.
-- Para pasar un activo a `DISPONIBLE`, `ASIGNADO` o `EN_MANTENIMIENTO`, el sistema valida asignaciones y mantenimientos asociados.
-- Un activo no puede eliminarse si tiene asignaciones o mantenimientos históricos.
-- Las categorías deben tener código y nombre únicos, vida útil positiva, depreciación y stock mínimo válidos.
-- Una categoría no puede eliminarse si tiene activos asociados.
-- Los departamentos requieren código y nombre únicos. No pueden eliminarse si tienen empleados asociados.
-- Los empleados requieren cédula, nombres, apellidos y departamento; la cédula debe ser única.
-- Un empleado no puede eliminarse si tiene usuario, asignaciones o mantenimientos asociados.
-- Una cuenta `EMPLEADO` debe vincularse a un empleado. Username y email deben ser únicos.
-- No puede eliminarse, desactivarse ni cambiarse de rol al último administrador activo.
-- Un usuario no puede eliminarse si mantiene historial como gestor o responsable de mantenimiento.
-- Un mantenimiento abierto debe pasar a `EN_PROCESO` y luego a `RESUELTO`; un mantenimiento resuelto no puede reabrirse.
-- Al resolver el último mantenimiento pendiente, el activo vuelve a `DISPONIBLE` o `ASIGNADO` según tenga una asignación activa.
-- Las monedas distintas de USD se convierten automáticamente mediante el adaptador de tipo de cambio.
+- Las monedas distintas de USD se convierten automáticamente a USD mediante el adaptador de tipo de cambio.
 
 ## Autorización
 
@@ -246,5 +313,11 @@ Ejecutar el conjunto de pruebas:
 ```powershell
 .\mvnw.cmd test
 ```
+
+Pruebas incluidas:
+
+- `domain/ActivoDomainTest`: reglas del activo (costo, garantía, estados).
+- `domain/ReglasNegocioDomainTest`: reglas de categoría, departamento (presupuesto), empleado (cédula ecuatoriana), usuario y mantenimiento.
+- `application/AsignacionServiceTest`: asignación, rol del gestor y validación del presupuesto del departamento.
 
 También se incluye una colección Postman: [`AssetManagement.postman_collection.json`](./AssetManagement.postman_collection.json) y una guía: [`GUIA-PRUEBAS-POSTMAN.md`](./GUIA-PRUEBAS-POSTMAN.md).

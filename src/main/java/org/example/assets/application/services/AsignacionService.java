@@ -8,8 +8,6 @@ import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.*;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -45,7 +43,7 @@ public class AsignacionService implements AsignarActivoUseCase {
         Activo activo = activos.buscarPorIdConBloqueo(activoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Activo no encontrado"));
         if (asignaciones.buscarActivaPorActivoId(activoId).isPresent()) {
-            throw new ReglaNegocioException("El activo ya tiene una asignacion activa");
+            throw new ReglaNegocioException("El activo ya tiene una asignación activa");
         }
         Empleado empleado = empleados.buscarPorId(empleadoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Empleado no encontrado"));
@@ -73,12 +71,12 @@ public class AsignacionService implements AsignarActivoUseCase {
     @Transactional
     public Asignacion devolver(Long asignacionId, LocalDate fechaDevolucion, String observacionesDevolucion) {
         Asignacion asignacion = asignaciones.buscarPorIdConBloqueo(asignacionId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Asignacion no encontrada"));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Asignación no encontrada"));
         if (asignacion.getEstadoAsignacion() != EstadoAsignacion.ACTIVA) {
-            throw new ReglaNegocioException("La asignacion ya esta finalizada");
+            throw new ReglaNegocioException("La asignación ya está finalizada");
         }
         Activo activo = activos.buscarPorIdConBloqueo(asignacion.getActivo().getId())
-                .orElseThrow(() -> new RecursoNoEncontradoException("Activo de la asignacion no encontrado"));
+                .orElseThrow(() -> new RecursoNoEncontradoException("Activo de la asignación no encontrado"));
         asignacion.setActivo(activo);
         boolean mantenimientoPendiente = mantenimientos.existeNoResueltoPorActivo(activo.getId());
         asignacion.registrarDevolucion(fechaDevolucion, observacionesDevolucion, mantenimientoPendiente);
@@ -98,14 +96,9 @@ public class AsignacionService implements AsignarActivoUseCase {
                 || departamento.getPresupuestoMaximo().signum() <= 0) {
             return;
         }
-        BigDecimal costo = activo.getCostoAdquisicion() != null ? activo.getCostoAdquisicion() : BigDecimal.ZERO;
-        BigDecimal consumido = asignaciones.sumarCostoActivasPorDepartamento(departamento.getId());
-        BigDecimal disponible = departamento.getPresupuestoMaximo().subtract(consumido).max(BigDecimal.ZERO);
-        if (costo.compareTo(disponible) > 0) {
-            throw new ReglaNegocioException(String.format(
-                    "El departamento %s no tiene presupuesto suficiente: disponible %s USD, costo del activo %s USD",
-                    departamento.getNombre(), dinero(disponible), dinero(costo)));
-        }
+        departamento.validarPresupuestoDisponible(
+                asignaciones.sumarCostoActivasPorDepartamento(departamento.getId()),
+                activo.getCostoAdquisicion());
     }
 
     private void actualizarConsumo(Departamento departamento) {
@@ -119,10 +112,6 @@ public class AsignacionService implements AsignarActivoUseCase {
         Long id = empleado.getDepartamentoId() != null ? empleado.getDepartamentoId()
                 : (empleado.getDepartamento() != null ? empleado.getDepartamento().getId() : null);
         return id == null ? null : departamentos.buscarPorId(id).orElse(null);
-    }
-
-    private static String dinero(BigDecimal valor) {
-        return valor.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     public List<Asignacion> listarTodas() { return asignaciones.listarTodas(); }

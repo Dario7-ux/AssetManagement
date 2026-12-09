@@ -1,5 +1,8 @@
 package org.example.assets.domain.models;
 
+import org.example.assets.domain.exception.DatoInvalidoException;
+import org.example.assets.domain.exception.ReglaNegocioException;
+
 import java.time.LocalDateTime;
 
 public class Usuario {
@@ -91,5 +94,44 @@ public class Usuario {
 
     public void setModificado(LocalDateTime modificado) {
         this.modificado = modificado;
+    }
+
+    // ===================== Reglas de negocio =====================
+
+    public static final int LONGITUD_MINIMA_CONTRASENA = 6;
+
+    /** Regla 1: la contraseña debe tener al menos 6 caracteres. */
+    public static void validarContrasena(String contrasenaPlana) {
+        if (contrasenaPlana == null || contrasenaPlana.isBlank()) {
+            throw new DatoInvalidoException("La contraseña es obligatoria");
+        }
+        if (contrasenaPlana.length() < LONGITUD_MINIMA_CONTRASENA) {
+            throw new ReglaNegocioException("La contraseña debe tener al menos " + LONGITUD_MINIMA_CONTRASENA + " caracteres");
+        }
+    }
+
+    /** Regla 2: las cuentas con rol EMPLEADO deben estar vinculadas a un empleado. */
+    public static void validarRolEmpleado(Rol rol, Long empleadoId) {
+        if (rol == null) throw new DatoInvalidoException("El rol es obligatorio");
+        if (rol == Rol.EMPLEADO && empleadoId == null) {
+            throw new ReglaNegocioException("Las cuentas con rol Empleado deben vincularse a un empleado");
+        }
+    }
+
+    /** Regla 3: el último administrador activo no puede desactivarse ni perder su rol. */
+    public void validarCambioDeRolOEstado(boolean esUltimoAdminActivo, Rol nuevoRol, boolean nuevoActivo) {
+        if (esUltimoAdminActivo && (nuevoRol != Rol.ADMIN || !nuevoActivo)) {
+            throw new ReglaNegocioException("No se puede desactivar ni cambiar el rol del último administrador activo");
+        }
+    }
+
+    /** Regla 4: no se elimina el último administrador ni un usuario con historial. */
+    public void validarEliminacion(boolean esUltimoAdminActivo, boolean tieneHistorial) {
+        if (esUltimoAdminActivo) {
+            throw new ReglaNegocioException("No se puede eliminar el último administrador activo");
+        }
+        if (tieneHistorial) {
+            throw new ReglaNegocioException("No se puede eliminar un usuario vinculado a historial de asignaciones o mantenimientos");
+        }
     }
 }
