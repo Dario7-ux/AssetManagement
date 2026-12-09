@@ -38,39 +38,32 @@ public class CategoriaService implements CategoriaUseCase {
     }
 
     private void validar(Categoria categoria) {
-        if (categoria == null || categoria.getCodigo() == null || categoria.getCodigo().isBlank()
-                || categoria.getNombre() == null || categoria.getNombre().isBlank()
-                || categoria.getVidaUtilAnios() == null || categoria.getVidaUtilAnios() < 1
-                || categoria.getTasaDepreciacionAnual() == null
-                || categoria.getStockMinimo() == null || categoria.getStockMinimo() < 0) {
-            throw new DatoInvalidoException("Codigo, nombre, vida util, depreciacion y stock minimo deben ser validos");
-        }
+        if (categoria == null) throw new DatoInvalidoException("La categoría es obligatoria");
+        categoria.validar();
     }
 
     private void validarUnicos(Categoria categoria, Long id) {
         categorias.buscarPorCodigo(categoria.getCodigo().trim())
                 .filter(c -> !c.getId().equals(id))
-                .ifPresent(c -> { throw new ReglaNegocioException("El codigo de categoria ya esta registrado"); });
+                .ifPresent(c -> { throw new ReglaNegocioException("El código de categoría ya está registrado"); });
         categorias.buscarPorNombre(categoria.getNombre().trim())
                 .filter(c -> !c.getId().equals(id))
-                .ifPresent(c -> { throw new ReglaNegocioException("El nombre de categoria ya esta registrado"); });
+                .ifPresent(c -> { throw new ReglaNegocioException("El nombre de categoría ya está registrado"); });
     }
 
     @Override
     @Transactional
     public void eliminar(Long id) {
-        buscarPorId(id);
-        if (activos.existePorCategoriaId(id)) {
-            throw new ReglaNegocioException("No se puede eliminar una categoria asociada a activos");
-        }
+        Categoria categoria = buscarPorId(id);
+        categoria.validarEliminacion(activos.existePorCategoriaId(id));
         categorias.eliminar(id);
     }
 
     @Override
     public Categoria buscarPorId(Long id) {
-        if (id == null) throw new DatoInvalidoException("El id de la categoria es obligatorio");
+        if (id == null) throw new DatoInvalidoException("El id de la categoría es obligatorio");
         return categorias.buscarPorId(id)
-                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoria con id " + id + " no encontrada"));
+                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoría con id " + id + " no encontrada"));
     }
 
     @Override

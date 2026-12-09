@@ -1,6 +1,7 @@
 package org.example.assets.domain.models;
 
 import org.example.assets.domain.exception.DatoInvalidoException;
+import org.example.assets.domain.exception.ReglaNegocioException;
 
 import java.time.LocalDateTime;
 
@@ -19,11 +20,19 @@ public class Mantenimiento {
     }
 
     public static Mantenimiento reportar(Activo activo, Empleado empleado, TipoMantenimiento tipo, String descripcion) {
-        if (activo == null || empleado == null || !empleado.isActivo()) {
-            throw new DatoInvalidoException("El activo y el empleado activo son obligatorios");
+        if (activo == null || empleado == null) {
+            throw new DatoInvalidoException("El activo y el empleado son obligatorios");
+        }
+        // Regla 1: solo un empleado activo puede reportar.
+        if (!empleado.isActivo()) {
+            throw new ReglaNegocioException("Solo un empleado activo puede reportar un mantenimiento");
+        }
+        // Regla 2: no se reporta mantenimiento de un activo dado de baja.
+        if (activo.getEstado() == EstadoActivo.DE_BAJA) {
+            throw new ReglaNegocioException("No se puede reportar mantenimiento para un activo dado de baja");
         }
         if (tipo == null || descripcion == null || descripcion.isBlank()) {
-            throw new DatoInvalidoException("El tipo y la descripcion del mantenimiento son obligatorios");
+            throw new DatoInvalidoException("El tipo y la descripción del mantenimiento son obligatorios");
         }
         Mantenimiento mantenimiento = new Mantenimiento();
         mantenimiento.activo = activo;
@@ -53,4 +62,33 @@ public class Mantenimiento {
     public void setFechaReporte(LocalDateTime fechaReporte) { this.fechaReporte = fechaReporte; }
     public LocalDateTime getFechaResolucion() { return fechaResolucion; }
     public void setFechaResolucion(LocalDateTime fechaResolucion) { this.fechaResolucion = fechaResolucion; }
+
+    // ===================== Reglas de negocio =====================
+
+    /**
+     * Regla 3: flujo de estados ABIERTO -> EN_PROCESO -> RESUELTO.
+     * Un mantenimiento resuelto no se reabre y no se pueden saltar estados.
+     */
+    public void cambiarEstado(EstadoMantenimiento nuevoEstado, Usuario responsable) {
+        if (nuevoEstado == null) throw new DatoInvalidoException("El nuevo estado es obligatorio");
+        if (this.estado == EstadoMantenimiento.RESUELTO) {
+            throw new ReglaNegocioException("Un mantenimiento resuelto no puede reabrirse");
+        }
+        if (this.estado == EstadoMantenimiento.ABIERTO && nuevoEstado != EstadoMantenimiento.EN_PROCESO) {
+            throw new ReglaNegocioException("Un mantenimiento abierto primero debe pasar a En proceso");
+        }
+        if (this.estado == EstadoMantenimiento.EN_PROCESO && nuevoEstado != EstadoMantenimiento.RESUELTO) {
+            throw new ReglaNegocioException("Un mantenimiento en proceso solo puede pasar a Resuelto");
+        }
+        this.usuario = responsable;
+        this.estado = nuevoEstado;
+        if (nuevoEstado == EstadoMantenimiento.RESUELTO) this.fechaResolucion = LocalDateTime.now();
+    }
+
+    /** Regla 4: solo el empleado que tiene el activo asignado puede reportarlo. */
+    public static void validarReportante(Long empleadoReportanteId, Long empleadoCustodioId) {
+        if (empleadoCustodioId != null && !empleadoCustodioId.equals(empleadoReportanteId)) {
+            throw new ReglaNegocioException("Solo el empleado que tiene asignado el activo puede reportar su mantenimiento");
+        }
+    }
 }

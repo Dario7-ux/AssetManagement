@@ -161,9 +161,9 @@ INSERT INTO departamentos (codigo, nombre, edificio, piso, presupuesto_maximo, v
 ('LOG-01', 'Logistica y Operaciones', 'Edificio Operativo', 'Planta Baja', 40000.00, 0.00);
 
 INSERT INTO empleados (departamento_id, cedula, nombres, apellidos, cargo) VALUES
-(1, '1710000001', 'Carlos', 'Mendoza', 'Administrador de Sistemas'),
-(1, '1710000002', 'Laura', 'Gomez', 'Coordinadora de Soporte TI'),
-(2, '1710000003', 'Juan', 'Perez', 'Analista Financiero');
+(1, '1710000009', 'Carlos', 'Mendoza', 'Administrador de Sistemas'),
+(1, '1710000017', 'Laura', 'Gomez', 'Coordinadora de Soporte TI'),
+(2, '1710000025', 'Juan', 'Perez', 'Analista Financiero');
 
 -- Usuarios iniciales (password BCrypt de 'admin123')
 INSERT INTO usuarios (empleado_id, username, email, password, rol, activo) VALUES

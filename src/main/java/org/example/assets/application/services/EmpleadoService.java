@@ -6,6 +6,7 @@ import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.RecursoNoEncontradoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.Empleado;
+import org.example.assets.domain.models.EstadoAsignacion;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -31,7 +32,7 @@ public class EmpleadoService implements EmpleadoUseCase {
     public Empleado registrar(Empleado empleado) {
         validar(empleado);
         empleadoOut.buscarPorCedula(empleado.getCedula().trim()).ifPresent(e -> {
-            throw new ReglaNegocioException("La cedula ya esta registrada");
+            throw new ReglaNegocioException("La cédula ya está registrada");
         });
         empleado.setDepartamento(departamentoOut.buscarPorId(empleado.getDepartamentoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Departamento no encontrado")));
@@ -41,10 +42,12 @@ public class EmpleadoService implements EmpleadoUseCase {
 
     @Override
     public Empleado actualizar(Long id, Empleado empleado) {
-        buscarPorId(id);
+        Empleado anterior = buscarPorId(id);
         validar(empleado);
         empleadoOut.buscarPorCedula(empleado.getCedula().trim()).filter(e -> !e.getId().equals(id))
-                .ifPresent(e -> { throw new ReglaNegocioException("La cedula ya esta registrada"); });
+                .ifPresent(e -> { throw new ReglaNegocioException("La cédula ya está registrada"); });
+        anterior.validarCambios(empleado, tieneActivosAsignados(id));
+        empleado.setCedula(empleado.getCedula().trim());
         empleado.setId(id);
         empleado.setDepartamento(departamentoOut.buscarPorId(empleado.getDepartamentoId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Departamento no encontrado")));
@@ -52,12 +55,13 @@ public class EmpleadoService implements EmpleadoUseCase {
     }
 
     private void validar(Empleado empleado) {
-        if (empleado == null || empleado.getCedula() == null || empleado.getCedula().isBlank()
-                || empleado.getNombres() == null || empleado.getNombres().isBlank()
-                || empleado.getApellidos() == null || empleado.getApellidos().isBlank()
-                || empleado.getDepartamentoId() == null) {
-            throw new DatoInvalidoException("Cedula, nombres, apellidos y departamento son obligatorios");
-        }
+        if (empleado == null) throw new DatoInvalidoException("El empleado es obligatorio");
+        empleado.validar();
+    }
+
+    private boolean tieneActivosAsignados(Long empleadoId) {
+        return asignacionOut.listarPorEmpleadoId(empleadoId).stream()
+                .anyMatch(a -> a.getEstadoAsignacion() == EstadoAsignacion.ACTIVA);
     }
 
     @Override
@@ -74,11 +78,9 @@ public class EmpleadoService implements EmpleadoUseCase {
     @Override
     @Transactional
     public void eliminar(Long id) {
-        buscarPorId(id);
-        if (usuarioOut.existePorEmpleadoId(id) || !asignacionOut.listarPorEmpleadoId(id).isEmpty()
-                || mantenimientoOut.existePorEmpleado(id)) {
-            throw new ReglaNegocioException("No se puede eliminar un empleado con cuenta, asignaciones o mantenimientos");
-        }
+        Empleado empleado = buscarPorId(id);
+        empleado.validarEliminacion(usuarioOut.existePorEmpleadoId(id),
+                !asignacionOut.listarPorEmpleadoId(id).isEmpty() || mantenimientoOut.existePorEmpleado(id));
         empleadoOut.eliminar(id);
     }
 }
