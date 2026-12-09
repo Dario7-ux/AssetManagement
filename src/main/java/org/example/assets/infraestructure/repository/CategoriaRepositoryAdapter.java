@@ -6,6 +6,7 @@ import org.example.assets.infraestructure.entities.CategoriaEntity;
 import org.example.assets.infraestructure.mappers.CategoriaMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,6 +48,7 @@ public class CategoriaRepositoryAdapter implements CategoriaRepositoryPort {
     public List<Categoria> listarTodas() {
         return categoriaJpaRepository.findAll().stream()
                 .map(CategoriaMapper::toDomain)
+                .sorted(Comparator.comparing(Categoria::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 

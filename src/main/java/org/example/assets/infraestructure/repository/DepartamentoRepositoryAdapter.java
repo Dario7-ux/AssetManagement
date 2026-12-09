@@ -6,6 +6,7 @@ import org.example.assets.infraestructure.entities.DepartamentoEntity;
 import org.example.assets.infraestructure.mappers.DepartamentoMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,6 +52,7 @@ public class DepartamentoRepositoryAdapter implements DepartamentoRepositoryPort
     public List<Departamento> listarTodos() {
         return departamentoJpaRepository.findAll().stream()
                 .map(DepartamentoMapper::toDomain)
+                .sorted(Comparator.comparing(Departamento::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 }

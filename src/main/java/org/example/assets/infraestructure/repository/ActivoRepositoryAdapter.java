@@ -7,6 +7,7 @@ import org.example.assets.infraestructure.entities.ActivoEntity;
 import org.example.assets.infraestructure.mappers.ActivoMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -54,6 +55,7 @@ public class ActivoRepositoryAdapter implements ActivoRepositoryPort {
     public List<Activo> listarTodos() {
         return activoJpaRepository.findAll().stream()
                 .map(ActivoMapper::toDomain)
+                .sorted(Comparator.comparing(Activo::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
@@ -61,6 +63,7 @@ public class ActivoRepositoryAdapter implements ActivoRepositoryPort {
     public List<Activo> listarPorEstado(EstadoActivo estado) {
         return activoJpaRepository.findByEstado(estado).stream()
                 .map(ActivoMapper::toDomain)
+                .sorted(Comparator.comparing(Activo::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
