@@ -5,6 +5,7 @@ import org.example.assets.domain.models.Empleado;
 import org.example.assets.infraestructure.mappers.EmpleadoMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,7 +45,7 @@ public class EmpleadoRepositoryAdapter implements EmpleadoOut {
 
     @Override
     public List<Empleado> listarActivos() {
-        return repository.findByActivoTrue().stream().map(EmpleadoMapper::toDomain).toList();
+        return repository.findByActivoTrue().stream().map(EmpleadoMapper::toDomain).sorted(Comparator.comparing(Empleado::getId, Comparator.nullsLast(Comparator.reverseOrder()))).toList();
     }
 
     @Override

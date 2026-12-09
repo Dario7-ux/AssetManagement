@@ -6,6 +6,7 @@ import org.example.assets.domain.models.Mantenimiento;
 import org.example.assets.infraestructure.mappers.MantenimientoMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,12 +43,12 @@ public class MantenimientoRepositoryAdapter implements MantenimientoRepositoryPo
 
     @Override
     public List<Mantenimiento> listarTodos() {
-        return repository.findAll().stream().map(MantenimientoMapper::toDomain).toList();
+        return repository.findAll().stream().map(MantenimientoMapper::toDomain).sorted(Comparator.comparing(Mantenimiento::getId, Comparator.nullsLast(Comparator.reverseOrder()))).toList();
     }
 
     @Override
     public List<Mantenimiento> listarPorEmpleado(Long empleadoId) {
-        return repository.findByEmpleadoId(empleadoId).stream().map(MantenimientoMapper::toDomain).toList();
+        return repository.findByEmpleadoId(empleadoId).stream().map(MantenimientoMapper::toDomain).sorted(Comparator.comparing(Mantenimiento::getId, Comparator.nullsLast(Comparator.reverseOrder()))).toList();
     }
 
     @Override

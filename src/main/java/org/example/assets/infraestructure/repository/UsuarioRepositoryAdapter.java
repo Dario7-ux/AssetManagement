@@ -6,6 +6,7 @@ import org.example.assets.infraestructure.entities.UsuarioEntity;
 import org.example.assets.infraestructure.mappers.UsuarioMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,6 +53,7 @@ public class UsuarioRepositoryAdapter implements UsuarioOut {
     public List<Usuario> listarTodos() {
         return usuarioJpaRepository.findAll().stream()
                 .map(UsuarioMapper::toDomain)
+                .sorted(Comparator.comparing(Usuario::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 

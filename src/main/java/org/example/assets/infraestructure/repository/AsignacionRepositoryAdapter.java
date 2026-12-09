@@ -8,6 +8,7 @@ import org.example.assets.infraestructure.mappers.AsignacionMapper;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -69,6 +70,7 @@ public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
     public List<Asignacion> listarTodas() {
         return asignacionJpaRepository.findAll().stream()
                 .map(AsignacionMapper::toDomain)
+                .sorted(Comparator.comparing(Asignacion::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
@@ -76,6 +78,7 @@ public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
     public List<Asignacion> listarPorActivoId(Long activoId) {
         return asignacionJpaRepository.findByActivoId(activoId).stream()
                 .map(AsignacionMapper::toDomain)
+                .sorted(Comparator.comparing(Asignacion::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
@@ -83,6 +86,7 @@ public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
     public List<Asignacion> listarPorEmpleadoId(Long empleadoId) {
         return asignacionJpaRepository.findByEmpleadoId(empleadoId).stream()
                 .map(AsignacionMapper::toDomain)
+                .sorted(Comparator.comparing(Asignacion::getId, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
