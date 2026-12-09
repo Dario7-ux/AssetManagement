@@ -8,6 +8,8 @@ import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.*;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -18,16 +20,19 @@ public class AsignacionService implements AsignarActivoUseCase {
     private final UsuarioOut usuarios;
     private final MantenimientoRepositoryPort mantenimientos;
     private final NotificacionPort notificaciones;
+    private final DepartamentoRepositoryPort departamentos;
 
     public AsignacionService(AsignacionRepositoryPort asignaciones, ActivoRepositoryPort activos,
                              EmpleadoOut empleados, UsuarioOut usuarios,
-                             MantenimientoRepositoryPort mantenimientos, NotificacionPort notificaciones) {
+                             MantenimientoRepositoryPort mantenimientos, NotificacionPort notificaciones,
+                             DepartamentoRepositoryPort departamentos) {
         this.asignaciones = asignaciones;
         this.activos = activos;
         this.empleados = empleados;
         this.usuarios = usuarios;
         this.mantenimientos = mantenimientos;
         this.notificaciones = notificaciones;
+        this.departamentos = departamentos;
     }
 
     @Override
@@ -52,11 +57,14 @@ public class AsignacionService implements AsignarActivoUseCase {
         if (mantenimientos.existeNoResueltoPorActivo(activoId)) {
             throw new ReglaNegocioException("No se puede asignar un activo con mantenimiento pendiente");
         }
+        Departamento departamento = departamentoDe(empleado);
+        validarPresupuesto(departamento, activo);
 
         Asignacion nueva = Asignacion.nueva(activo, empleado, gestor, fechaAsignacion,
                 prestamo, fechaLimiteDevolucion, observaciones);
         activos.guardar(activo);
         Asignacion guardada = asignaciones.guardar(nueva);
+        actualizarConsumo(departamento);
         if (notificaciones != null) notificaciones.enviarNotificacionAsignacion(guardada);
         return guardada;
     }
@@ -76,8 +84,45 @@ public class AsignacionService implements AsignarActivoUseCase {
         asignacion.registrarDevolucion(fechaDevolucion, observacionesDevolucion, mantenimientoPendiente);
         activos.guardar(activo);
         Asignacion actualizada = asignaciones.guardar(asignacion);
+        actualizarConsumo(departamentoDe(asignacion.getEmpleado()));
         if (notificaciones != null) notificaciones.enviarNotificacionDevolucion(actualizada);
         return actualizada;
+    }
+
+    /**
+     * El costo de los activos asignados a los empleados de un departamento no puede
+     * superar su presupuesto maximo. El consumo se calcula con las asignaciones activas.
+     */
+    private void validarPresupuesto(Departamento departamento, Activo activo) {
+        if (departamento == null || departamento.getPresupuestoMaximo() == null
+                || departamento.getPresupuestoMaximo().signum() <= 0) {
+            return;
+        }
+        BigDecimal costo = activo.getCostoAdquisicion() != null ? activo.getCostoAdquisicion() : BigDecimal.ZERO;
+        BigDecimal consumido = asignaciones.sumarCostoActivasPorDepartamento(departamento.getId());
+        BigDecimal disponible = departamento.getPresupuestoMaximo().subtract(consumido).max(BigDecimal.ZERO);
+        if (costo.compareTo(disponible) > 0) {
+            throw new ReglaNegocioException(String.format(
+                    "El departamento %s no tiene presupuesto suficiente: disponible %s USD, costo del activo %s USD",
+                    departamento.getNombre(), dinero(disponible), dinero(costo)));
+        }
+    }
+
+    private void actualizarConsumo(Departamento departamento) {
+        if (departamento == null || departamento.getId() == null) return;
+        departamento.setValorActualActivos(asignaciones.sumarCostoActivasPorDepartamento(departamento.getId()));
+        departamentos.guardar(departamento);
+    }
+
+    private Departamento departamentoDe(Empleado empleado) {
+        if (empleado == null || departamentos == null) return null;
+        Long id = empleado.getDepartamentoId() != null ? empleado.getDepartamentoId()
+                : (empleado.getDepartamento() != null ? empleado.getDepartamento().getId() : null);
+        return id == null ? null : departamentos.buscarPorId(id).orElse(null);
+    }
+
+    private static String dinero(BigDecimal valor) {
+        return valor.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     public List<Asignacion> listarTodas() { return asignaciones.listarTodas(); }
