@@ -2,6 +2,7 @@ package org.example.assets.application.ports.out;
 
 import org.example.assets.domain.models.Asignacion;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,4 +25,7 @@ public interface AsignacionRepositoryPort {
     List<Asignacion> listarPorActivoId(Long activoId);
 
     List<Asignacion> listarPorEmpleadoId(Long empleadoId);
+
+    /** Suma el costo de los activos con asignacion ACTIVA a empleados del departamento. */
+    BigDecimal sumarCostoActivasPorDepartamento(Long departamentoId);
 }

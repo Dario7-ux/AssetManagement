@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,4 +29,13 @@ public interface AsignacionJpaRepository extends JpaRepository<AsignacionEntity,
     List<AsignacionEntity> findByActivoId(Long activoId);
 
     List<AsignacionEntity> findByEmpleadoId(Long empleadoId);
+
+    @Query("""
+            select sum(a.activo.costoAdquisicion)
+            from AsignacionEntity a
+            where a.empleado.departamento.id = :departamentoId
+              and a.estadoAsignacion = :estado
+            """)
+    BigDecimal sumCostoByDepartamentoAndEstado(@Param("departamentoId") Long departamentoId,
+                                               @Param("estado") EstadoAsignacion estado);
 }

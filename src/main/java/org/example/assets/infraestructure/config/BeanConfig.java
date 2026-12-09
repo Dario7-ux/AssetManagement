@@ -31,14 +31,16 @@ public class BeanConfig {
             EmpleadoOut empleadoOut,
             UsuarioOut usuarioOut,
             MantenimientoRepositoryPort mantenimientoRepositoryPort,
-            NotificacionPort notificacionPort) {
+            NotificacionPort notificacionPort,
+            DepartamentoRepositoryPort departamentoRepositoryPort) {
         return new AsignacionService(
                 asignacionRepositoryPort,
                 activoRepositoryPort,
                 empleadoOut,
                 usuarioOut,
                 mantenimientoRepositoryPort,
-                notificacionPort
+                notificacionPort,
+                departamentoRepositoryPort
         );
     }
 

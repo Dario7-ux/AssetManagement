@@ -7,6 +7,7 @@ import org.example.assets.infraestructure.entities.AsignacionEntity;
 import org.example.assets.infraestructure.mappers.AsignacionMapper;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -83,5 +84,12 @@ public class AsignacionRepositoryAdapter implements AsignacionRepositoryPort {
         return asignacionJpaRepository.findByEmpleadoId(empleadoId).stream()
                 .map(AsignacionMapper::toDomain)
                 .toList();
+    }
+
+    @Override
+    public BigDecimal sumarCostoActivasPorDepartamento(Long departamentoId) {
+        BigDecimal total = asignacionJpaRepository
+                .sumCostoByDepartamentoAndEstado(departamentoId, EstadoAsignacion.ACTIVA);
+        return total != null ? total : BigDecimal.ZERO;
     }
 }
