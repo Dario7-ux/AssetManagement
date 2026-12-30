@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.support.WebExchangeBindException;
@@ -58,6 +59,13 @@ public class GlobalExceptionHandler {
         log.warn("[401 AUTH] Credenciales invalidas");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ActionResponse.error("Credenciales invalidas: usuario o contrasena incorrectos"));
+    }
+
+    @ExceptionHandler(DisabledException.class)
+    public ResponseEntity<ActionResponse<Void>> handleCuentaDesactivada(DisabledException ex) {
+        log.warn("[401 AUTH] Cuenta desactivada");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ActionResponse.error("Tu cuenta está desactivada. Contacta al administrador"));
     }
 
     @ExceptionHandler(AccessDeniedException.class)
