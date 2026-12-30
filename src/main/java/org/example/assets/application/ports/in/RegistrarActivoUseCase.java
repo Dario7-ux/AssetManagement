@@ -1,6 +1,7 @@
 package org.example.assets.application.ports.in;
 
 import org.example.assets.domain.models.Activo;
+import reactor.core.publisher.Mono;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -9,7 +10,7 @@ public interface RegistrarActivoUseCase {
 
     Activo registrar(Activo activo);
 
-    Activo registrar(
+    Mono<Activo> registrar(
             String codigoInventario,
             String nombre,
             String marca,

@@ -4,9 +4,19 @@ import org.example.assets.application.ports.out.*;
 import org.example.assets.application.services.*;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import reactor.core.scheduler.Scheduler;
+import reactor.core.scheduler.Schedulers;
+
+import java.time.Clock;
 
 @Configuration
 public class BeanConfig {
+
+    /** Hilos para el código bloqueante (JPA) usado desde flujos Mono y Flux. */
+    @Bean(destroyMethod = "")
+    public Scheduler hilosBloqueantes() {
+        return Schedulers.boundedElastic();
+    }
 
     @Bean
     public ActivoService activoService(
@@ -14,14 +24,21 @@ public class BeanConfig {
             AsignacionRepositoryPort asignacionRepositoryPort,
             MantenimientoRepositoryPort mantenimientoRepositoryPort,
             CategoriaRepositoryPort categoriaRepositoryPort,
-            TipoCambioPort tipoCambioPort) {
+            TipoCambioPort tipoCambioPort,
+            Scheduler hilosBloqueantes) {
         return new ActivoService(
                 activoRepositoryPort,
                 asignacionRepositoryPort,
                 mantenimientoRepositoryPort,
                 categoriaRepositoryPort,
-                tipoCambioPort
+                tipoCambioPort,
+                hilosBloqueantes
         );
+    }
+
+    @Bean
+    public DepreciacionService depreciacionService(ActivoReactivoPort activoReactivoPort) {
+        return new DepreciacionService(activoReactivoPort, Clock.systemDefaultZone());
     }
 
     @Bean

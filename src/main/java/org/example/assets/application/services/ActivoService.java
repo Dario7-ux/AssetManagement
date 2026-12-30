@@ -17,33 +17,41 @@ import org.example.assets.domain.models.EstadoActivo;
 import org.example.assets.domain.models.EstadoAsignacion;
 import org.springframework.transaction.annotation.Transactional;
 
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
 public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUseCase {
 
+    private static final String MONEDA_BASE = "USD";
+
     private final ActivoRepositoryPort activoRepositoryPort;
     private final AsignacionRepositoryPort asignacionRepositoryPort;
     private final MantenimientoRepositoryPort mantenimientoRepositoryPort;
     private final CategoriaRepositoryPort categoriaRepositoryPort;
     private final TipoCambioPort tipoCambioPort;
+    private final Scheduler hilosBloqueantes;
 
     public ActivoService(
             ActivoRepositoryPort activoRepositoryPort,
             AsignacionRepositoryPort asignacionRepositoryPort,
             MantenimientoRepositoryPort mantenimientoRepositoryPort,
             CategoriaRepositoryPort categoriaRepositoryPort,
-            TipoCambioPort tipoCambioPort) {
+            TipoCambioPort tipoCambioPort,
+            Scheduler hilosBloqueantes) {
         this.activoRepositoryPort = activoRepositoryPort;
         this.asignacionRepositoryPort = asignacionRepositoryPort;
         this.mantenimientoRepositoryPort = mantenimientoRepositoryPort;
         this.categoriaRepositoryPort = categoriaRepositoryPort;
         this.tipoCambioPort = tipoCambioPort;
+        this.hilosBloqueantes = hilosBloqueantes;
     }
 
     @Override
-    public Activo registrar(
+    public Mono<Activo> registrar(
             String codigoInventario,
             String nombre,
             String marca,
@@ -55,31 +63,41 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
             LocalDate finGarantia,
             Long categoriaId) {
 
-        Categoria categoria = categoriaRepositoryPort.buscarPorId(categoriaId)
+        return Mono.fromCallable(() -> buscarCategoria(categoriaId))
+                .subscribeOn(hilosBloqueantes)
+                .flatMap(categoria -> costoEnDolares(costo, moneda)
+                        .publishOn(hilosBloqueantes)
+                        .map(costoBase -> registrar(Activo.nuevo(
+                                codigoInventario,
+                                nombre,
+                                marca,
+                                modelo,
+                                numeroSerie,
+                                costoBase,
+                                MONEDA_BASE,
+                                fechaAdquisicion,
+                                finGarantia,
+                                categoria))));
+    }
+
+    private Categoria buscarCategoria(Long categoriaId) {
+        return categoriaRepositoryPort.buscarPorId(categoriaId)
                 .orElseThrow(() -> new CategoriaNoEncontradaException("Categoría con id " + categoriaId + " no encontrada"));
+    }
 
-        String monedaFinal = (moneda != null && !moneda.isBlank()) ? moneda.trim().toUpperCase() : "USD";
-        BigDecimal costoBase = costo;
-
-        // Conversion a USD si la moneda es extranjera y se cuenta con el puerto de tipo de cambio
-        if (tipoCambioPort != null && !"USD".equalsIgnoreCase(monedaFinal) && costo != null) {
-            costoBase = tipoCambioPort.convertir(costo, monedaFinal, "USD");
+    /** Todos los costos se guardan en dólares: convierte solo si la moneda es extranjera. */
+    private Mono<BigDecimal> costoEnDolares(BigDecimal costo, String moneda) {
+        if (costo == null) {
+            return Mono.error(new DatoInvalidoException("El costo de adquisición debe ser mayor a cero"));
         }
+        String origen = normalizarMoneda(moneda);
+        return MONEDA_BASE.equals(origen)
+                ? Mono.just(costo)
+                : tipoCambioPort.convertir(costo, origen, MONEDA_BASE);
+    }
 
-        Activo nuevoActivo = Activo.nuevo(
-                codigoInventario,
-                nombre,
-                marca,
-                modelo,
-                numeroSerie,
-                costoBase,
-                monedaFinal,
-                fechaAdquisicion,
-                finGarantia,
-                categoria
-        );
-
-        return registrar(nuevoActivo);
+    private static String normalizarMoneda(String moneda) {
+        return moneda != null && !moneda.isBlank() ? moneda.trim().toUpperCase() : MONEDA_BASE;
     }
 
     @Override
@@ -114,10 +132,33 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
     }
 
     @Override
-    @Transactional
-    public Activo actualizar(Long id, Activo cambios) {
+    public Mono<Activo> actualizar(Long id, Activo cambios) {
+        return Mono.fromCallable(() -> buscarPorId(id))
+                .subscribeOn(hilosBloqueantes)
+                .flatMap(existente -> costoActualizado(existente, cambios))
+                .publishOn(hilosBloqueantes)
+                .map(costo -> guardarCambios(id, cambios, costo));
+    }
+
+    /**
+     * Si costo y moneda no cambiaron, el costo guardado ya está en dólares y no se vuelve a convertir
+     * (hay activos antiguos con el costo en USD y otra moneda registrada).
+     */
+    private Mono<BigDecimal> costoActualizado(Activo existente, Activo cambios) {
+        boolean sinCambios = cambios != null && cambios.getCostoAdquisicion() != null
+                && cambios.getCostoAdquisicion().compareTo(existente.getCostoAdquisicion()) == 0
+                && normalizarMoneda(cambios.getMoneda()).equals(normalizarMoneda(existente.getMoneda()));
+        if (sinCambios) {
+            return Mono.just(existente.getCostoAdquisicion());
+        }
+        return cambios == null
+                ? Mono.error(new DatoInvalidoException("Los datos del activo y su categoría son obligatorios"))
+                : costoEnDolares(cambios.getCostoAdquisicion(), cambios.getMoneda());
+    }
+
+    private Activo guardarCambios(Long id, Activo cambios, BigDecimal costo) {
         Activo existente = buscarPorId(id);
-        if (cambios == null || cambios.getCategoria() == null || cambios.getCategoria().getId() == null) {
+        if (cambios.getCategoria() == null || cambios.getCategoria().getId() == null) {
             throw new DatoInvalidoException("Los datos del activo y su categoría son obligatorios");
         }
         if (activoRepositoryPort.buscarPorCodigoInventario(cambios.getCodigoInventario())
@@ -132,7 +173,7 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
                 .orElseThrow(() -> new CategoriaNoEncontradaException("Categoría no encontrada"));
         Activo actualizado = Activo.nuevo(cambios.getCodigoInventario(), cambios.getNombre(),
                 cambios.getMarca(), cambios.getModelo(), cambios.getNumeroSerie(),
-                cambios.getCostoAdquisicion(), cambios.getMoneda(), cambios.getFechaAdquisicion(),
+                costo, MONEDA_BASE, cambios.getFechaAdquisicion(),
                 cambios.getFinGarantia(), categoria);
         actualizado.setId(id);
         actualizado.setEstado(existente.getEstado());

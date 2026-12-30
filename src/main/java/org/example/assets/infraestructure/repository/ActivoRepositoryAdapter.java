@@ -6,6 +6,7 @@ import org.example.assets.domain.models.EstadoActivo;
 import org.example.assets.infraestructure.entities.ActivoEntity;
 import org.example.assets.infraestructure.mappers.ActivoMapper;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
@@ -23,7 +24,9 @@ public class ActivoRepositoryAdapter implements ActivoRepositoryPort {
         this.categoriaJpaRepository = categoriaJpaRepository;
     }
 
+    /** Transaccional para que la categoría se pueda leer también fuera del hilo de la petición. */
     @Override
+    @Transactional
     public Activo guardar(Activo activo) {
         ActivoEntity entity = ActivoMapper.toEntity(activo);
         if (activo.getCategoria() != null && activo.getCategoria().getId() != null) {

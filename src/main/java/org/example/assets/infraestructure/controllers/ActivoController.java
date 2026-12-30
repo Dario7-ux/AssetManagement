@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.example.assets.domain.models.Rol;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 
@@ -43,8 +44,8 @@ public class ActivoController {
 
     @PostMapping
     @Operation(summary = "Registrar nuevo activo", description = "Registra un activo de una categoria existente (Requiere ADMIN o GESTOR)")
-    public ResponseEntity<ActionResponse<ActivoResponse>> registrar(@Valid @RequestBody ActivoRequest request) {
-        Activo registrado = registrarActivoUseCase.registrar(
+    public Mono<ResponseEntity<ActionResponse<ActivoResponse>>> registrar(@Valid @RequestBody ActivoRequest request) {
+        return registrarActivoUseCase.registrar(
                 request.getCodigoInventario(),
                 request.getNombre(),
                 request.getMarca(),
@@ -55,10 +56,8 @@ public class ActivoController {
                 request.getFechaAdquisicion(),
                 request.getFinGarantia(),
                 request.getCategoriaId()
-        );
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ActionResponse.ok("Activo registrado exitosamente en el inventario", DtoMapper.toActivoResponse(registrado)));
+        ).map(registrado -> ResponseEntity.status(HttpStatus.CREATED)
+                .body(ActionResponse.ok("Activo registrado exitosamente en el inventario", DtoMapper.toActivoResponse(registrado))));
     }
 
     @GetMapping
@@ -95,7 +94,7 @@ public class ActivoController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Actualizar activo")
-    public ResponseEntity<ActionResponse<ActivoResponse>> actualizar(
+    public Mono<ResponseEntity<ActionResponse<ActivoResponse>>> actualizar(
             @PathVariable Long id, @Valid @RequestBody ActivoRequest request) {
         Categoria categoria = new Categoria();
         categoria.setId(request.getCategoriaId());
@@ -110,8 +109,9 @@ public class ActivoController {
         cambios.setFechaAdquisicion(request.getFechaAdquisicion());
         cambios.setFinGarantia(request.getFinGarantia());
         cambios.setCategoria(categoria);
-        return ResponseEntity.ok(ActionResponse.ok("Activo actualizado",
-                DtoMapper.toActivoResponse(gestionarActivoUseCase.actualizar(id, cambios))));
+        return gestionarActivoUseCase.actualizar(id, cambios)
+                .map(actualizado -> ResponseEntity.ok(ActionResponse.ok("Activo actualizado",
+                        DtoMapper.toActivoResponse(actualizado))));
     }
 
     @PutMapping("/{id}/estado")

@@ -2,6 +2,7 @@ package org.example.assets.application.ports.in;
 
 import org.example.assets.domain.models.Activo;
 import org.example.assets.domain.models.EstadoActivo;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 
@@ -9,7 +10,7 @@ public interface GestionarActivoUseCase {
 
     Activo buscarPorId(Long id);
 
-    Activo actualizar(Long id, Activo cambios);
+    Mono<Activo> actualizar(Long id, Activo cambios);
 
     List<Activo> listarAsignadosAEmpleado(Long empleadoId);
 

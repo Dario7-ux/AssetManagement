@@ -6,6 +6,8 @@ import org.aspectj.lang.annotation.Aspect;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 @Aspect
 @Component
@@ -35,16 +37,31 @@ public class LoggingAspect {
 
         try {
             Object resultado = joinPoint.proceed();
-            long duracion = System.currentTimeMillis() - inicio;
-            log.info("[TIEMPO RESPUESTA] -> {}.{}() completado exitosamente en {} ms",
-                    clase, metodo, duracion);
+            // Un Mono o Flux todavía no se ha ejecutado: se registra cuando termina.
+            if (resultado instanceof Mono<?> mono) {
+                return mono.doOnSuccess(valor -> registrarExito(clase, metodo, inicio))
+                        .doOnError(ex -> registrarError(clase, metodo, inicio, ex));
+            }
+            if (resultado instanceof Flux<?> flux) {
+                return flux.doOnComplete(() -> registrarExito(clase, metodo, inicio))
+                        .doOnError(ex -> registrarError(clase, metodo, inicio, ex));
+            }
+            registrarExito(clase, metodo, inicio);
             return resultado;
         } catch (Throwable ex) {
-            long duracion = System.currentTimeMillis() - inicio;
-            log.error("[ERROR AUDITORIA] -> {}.{}() fallo tras {} ms con excepcion: {} - {}",
-                    clase, metodo, duracion, ex.getClass().getSimpleName(), ex.getMessage());
+            registrarError(clase, metodo, inicio, ex);
             throw ex;
         }
+    }
+
+    private void registrarExito(String clase, String metodo, long inicio) {
+        log.info("[TIEMPO RESPUESTA] -> {}.{}() completado exitosamente en {} ms",
+                clase, metodo, System.currentTimeMillis() - inicio);
+    }
+
+    private void registrarError(String clase, String metodo, long inicio, Throwable ex) {
+        log.error("[ERROR AUDITORIA] -> {}.{}() fallo tras {} ms con excepcion: {} - {}",
+                clase, metodo, System.currentTimeMillis() - inicio, ex.getClass().getSimpleName(), ex.getMessage());
     }
 }
 
