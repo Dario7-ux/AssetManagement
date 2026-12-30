@@ -1,11 +1,12 @@
 package org.example.assets.infraestructure.mappers;
 
 import org.example.assets.domain.models.Activo;
+import org.example.assets.domain.models.Categoria;
 import org.example.assets.infraestructure.entities.ActivoEntity;
 
 public class ActivoMapper {
 
-    public static Activo toDomain(ActivoEntity entity) {
+    public static Activo toDomain(ActivoEntity entity, Categoria categoria) {
         if (entity == null) {
             return null;
         }
@@ -21,7 +22,7 @@ public class ActivoMapper {
                 entity.getEstado(),
                 entity.getFechaAdquisicion(),
                 entity.getFinGarantia(),
-                CategoriaMapper.toDomain(entity.getCategoria()),
+                categoria,
                 entity.getCreado(),
                 entity.getModificado()
         );
@@ -43,7 +44,7 @@ public class ActivoMapper {
                 .estado(domain.getEstado())
                 .fechaAdquisicion(domain.getFechaAdquisicion())
                 .finGarantia(domain.getFinGarantia())
-                .categoria(CategoriaMapper.toEntity(domain.getCategoria()))
+                .categoriaId(domain.getCategoria() != null ? domain.getCategoria().getId() : null)
                 .creado(domain.getCreado())
                 .modificado(domain.getModificado())
                 .build();

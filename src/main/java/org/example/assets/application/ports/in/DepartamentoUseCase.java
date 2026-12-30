@@ -1,18 +1,18 @@
 package org.example.assets.application.ports.in;
 
 import org.example.assets.domain.models.Departamento;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface DepartamentoUseCase {
 
-    Departamento registrar(Departamento departamento);
+    Mono<Departamento> registrar(Departamento departamento);
 
-    Departamento actualizar(Long id, Departamento departamento);
+    Mono<Departamento> actualizar(Long id, Departamento departamento);
 
-    void eliminar(Long id);
+    Mono<Void> eliminar(Long id);
 
-    Departamento buscarPorId(Long id);
+    Mono<Departamento> buscarPorId(Long id);
 
-    List<Departamento> listarTodos();
+    Flux<Departamento> listarTodos();
 }

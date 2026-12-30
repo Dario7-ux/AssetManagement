@@ -13,6 +13,7 @@ import org.example.assets.infraestructure.mappers.DtoMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 
@@ -30,7 +31,7 @@ public class CategoriaController {
 
     @PostMapping
     @Operation(summary = "Registrar nueva categoria", description = "Crea una categoria para activos (Requiere ADMIN)")
-    public ResponseEntity<ActionResponse<CategoriaResponse>> registrar(@Valid @RequestBody CategoriaRequest request) {
+    public Mono<ResponseEntity<ActionResponse<CategoriaResponse>>> registrar(@Valid @RequestBody CategoriaRequest request) {
         Categoria nueva = Categoria.nueva(
                 request.getCodigo(),
                 request.getNombre(),
@@ -39,42 +40,41 @@ public class CategoriaController {
                 request.getTasaDepreciacionAnual()
         );
         nueva.setStockMinimo(request.getStockMinimo() == null ? 1 : request.getStockMinimo());
-        Categoria guardada = categoriaUseCase.registrar(nueva);
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ActionResponse.ok("Categoria registrada exitosamente", DtoMapper.toCategoriaResponse(guardada)));
+        return categoriaUseCase.registrar(nueva)
+                .map(guardada -> ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ActionResponse.ok("Categoria registrada exitosamente", DtoMapper.toCategoriaResponse(guardada))));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ActionResponse<CategoriaResponse>> actualizar(
+    public Mono<ResponseEntity<ActionResponse<CategoriaResponse>>> actualizar(
             @PathVariable Long id, @Valid @RequestBody CategoriaRequest request) {
         Categoria cambios = Categoria.nueva(request.getCodigo(), request.getNombre(),
                 request.getDescripcion(), request.getVidaUtilAnios(), request.getTasaDepreciacionAnual());
         cambios.setStockMinimo(request.getStockMinimo() == null ? 1 : request.getStockMinimo());
-        Categoria actualizada = categoriaUseCase.actualizar(id, cambios);
-        return ResponseEntity.ok(ActionResponse.ok("Categoria actualizada exitosamente",
-                DtoMapper.toCategoriaResponse(actualizada)));
+        return categoriaUseCase.actualizar(id, cambios)
+                .map(actualizada -> ResponseEntity.ok(ActionResponse.ok("Categoria actualizada exitosamente",
+                        DtoMapper.toCategoriaResponse(actualizada))));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ActionResponse<Void>> eliminar(@PathVariable Long id) {
-        categoriaUseCase.eliminar(id);
-        return ResponseEntity.ok(ActionResponse.ok("Categoria eliminada exitosamente", null));
+    public Mono<ResponseEntity<ActionResponse<Void>>> eliminar(@PathVariable Long id) {
+        return categoriaUseCase.eliminar(id)
+                .then(Mono.fromSupplier(() -> ResponseEntity.ok(ActionResponse.ok("Categoria eliminada exitosamente", null))));
     }
 
     @GetMapping
     @Operation(summary = "Listar todas las categorias", description = "Retorna el catalogo de categorias de activos")
-    public ResponseEntity<ActionResponse<List<CategoriaResponse>>> listarTodas() {
-        List<CategoriaResponse> listado = categoriaUseCase.listarTodas().stream()
+    public Mono<ResponseEntity<ActionResponse<List<CategoriaResponse>>>> listarTodas() {
+        return categoriaUseCase.listarTodas()
                 .map(DtoMapper::toCategoriaResponse)
-                .toList();
-        return ResponseEntity.ok(ActionResponse.ok("Categorias obtenidas exitosamente", listado));
+                .collectList()
+                .map(listado -> ResponseEntity.ok(ActionResponse.ok("Categorias obtenidas exitosamente", listado)));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Buscar categoria por ID", description = "Obtiene los detalles de una categoria por su ID")
-    public ResponseEntity<ActionResponse<CategoriaResponse>> buscarPorId(@PathVariable Long id) {
-        Categoria categoria = categoriaUseCase.buscarPorId(id);
-        return ResponseEntity.ok(ActionResponse.ok("Categoria encontrada", DtoMapper.toCategoriaResponse(categoria)));
+    public Mono<ResponseEntity<ActionResponse<CategoriaResponse>>> buscarPorId(@PathVariable Long id) {
+        return categoriaUseCase.buscarPorId(id)
+                .map(categoria -> ResponseEntity.ok(ActionResponse.ok("Categoria encontrada", DtoMapper.toCategoriaResponse(categoria))));
     }
 }

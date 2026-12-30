@@ -1,19 +1,22 @@
 package org.example.assets.infraestructure.mappers;
 
+import org.example.assets.domain.models.Activo;
 import org.example.assets.domain.models.Asignacion;
+import org.example.assets.domain.models.Empleado;
+import org.example.assets.domain.models.Usuario;
 import org.example.assets.infraestructure.entities.AsignacionEntity;
 
 public class AsignacionMapper {
 
-    public static Asignacion toDomain(AsignacionEntity entity) {
+    public static Asignacion toDomain(AsignacionEntity entity, Activo activo, Empleado empleado, Usuario gestor) {
         if (entity == null) {
             return null;
         }
         return new Asignacion(
                 entity.getId(),
-                ActivoMapper.toDomain(entity.getActivo()),
-                EmpleadoMapper.toDomain(entity.getEmpleado()),
-                UsuarioMapper.toDomain(entity.getGestor()),
+                activo,
+                empleado,
+                gestor,
                 entity.getFechaAsignacion(),
                 entity.getFechaDevolucion(),
                 Boolean.TRUE.equals(entity.getEsPrestamo()),
@@ -31,9 +34,9 @@ public class AsignacionMapper {
         }
         return AsignacionEntity.builder()
                 .id(domain.getId())
-                .activo(ActivoMapper.toEntity(domain.getActivo()))
-                .empleado(EmpleadoMapper.toEntity(domain.getEmpleado()))
-                .gestor(UsuarioMapper.toEntity(domain.getGestor()))
+                .activoId(domain.getActivo().getId())
+                .empleadoId(domain.getEmpleado().getId())
+                .gestorId(domain.getGestor().getId())
                 .fechaAsignacion(domain.getFechaAsignacion())
                 .fechaDevolucion(domain.getFechaDevolucion())
                 .esPrestamo(domain.isPrestamo())

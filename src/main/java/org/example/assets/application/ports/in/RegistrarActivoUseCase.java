@@ -8,7 +8,7 @@ import java.time.LocalDate;
 
 public interface RegistrarActivoUseCase {
 
-    Activo registrar(Activo activo);
+    Mono<Activo> registrar(Activo activo);
 
     Mono<Activo> registrar(
             String codigoInventario,

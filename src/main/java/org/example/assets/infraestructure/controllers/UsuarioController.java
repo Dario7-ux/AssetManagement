@@ -16,6 +16,7 @@ import org.example.assets.infraestructure.mappers.DtoMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 
@@ -33,46 +34,47 @@ public class UsuarioController {
 
     @PostMapping
     @Operation(summary = "Registrar nuevo usuario", description = "Crea un nuevo usuario con credenciales y rol")
-    public ResponseEntity<ActionResponse<UsuarioResponse>> registrar(@Valid @RequestBody UsuarioRequest request) {
+    public Mono<ResponseEntity<ActionResponse<UsuarioResponse>>> registrar(@Valid @RequestBody UsuarioRequest request) {
         Usuario nuevo = toDomain(request);
-        Usuario guardado = usuarioIn.registrar(nuevo);
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ActionResponse.ok("Usuario registrado exitosamente", DtoMapper.toUsuarioResponse(guardado)));
+        return usuarioIn.registrar(nuevo)
+                .map(guardado -> ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ActionResponse.ok("Usuario registrado exitosamente", DtoMapper.toUsuarioResponse(guardado))));
     }
 
     @GetMapping
     @Operation(summary = "Listar todos los usuarios", description = "Retorna el listado de usuarios del sistema")
-    public ResponseEntity<ActionResponse<List<UsuarioResponse>>> listarTodos() {
-        List<UsuarioResponse> listado = usuarioIn.listarTodos().stream()
+    public Mono<ResponseEntity<ActionResponse<List<UsuarioResponse>>>> listarTodos() {
+        return usuarioIn.listarTodos()
                 .map(DtoMapper::toUsuarioResponse)
-                .toList();
-        return ResponseEntity.ok(ActionResponse.ok("Listado de usuarios obtenido", listado));
+                .collectList()
+                .map(listado -> ResponseEntity.ok(ActionResponse.ok("Listado de usuarios obtenido", listado)));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Buscar usuario por ID", description = "Obtiene el detalle de un usuario por su identificador")
-    public ResponseEntity<ActionResponse<UsuarioResponse>> buscarPorId(@PathVariable Long id) {
-        Usuario usuario = usuarioIn.buscarPorId(id);
-        return ResponseEntity.ok(ActionResponse.ok("Usuario encontrado", DtoMapper.toUsuarioResponse(usuario)));
+    public Mono<ResponseEntity<ActionResponse<UsuarioResponse>>> buscarPorId(@PathVariable Long id) {
+        return usuarioIn.buscarPorId(id)
+                .map(usuario -> ResponseEntity.ok(ActionResponse.ok("Usuario encontrado", DtoMapper.toUsuarioResponse(usuario))));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ActionResponse<UsuarioResponse>> actualizar(
+    public Mono<ResponseEntity<ActionResponse<UsuarioResponse>>> actualizar(
             @PathVariable Long id, @Valid @RequestBody UsuarioRequest request) {
         Usuario cambios = toDomain(request);
-        if (request.getActivo() == null) {
-            cambios.setActivo(usuarioIn.buscarPorId(id).isActivo());
-        }
-        Usuario actualizado = usuarioIn.actualizar(id, cambios);
-        return ResponseEntity.ok(ActionResponse.ok("Usuario actualizado",
-                DtoMapper.toUsuarioResponse(actualizado)));
+        // Si no se envía "activo" se conserva el valor actual.
+        Mono<Boolean> activo = request.getActivo() != null
+                ? Mono.just(request.getActivo())
+                : usuarioIn.buscarPorId(id).map(Usuario::isActivo);
+        return activo.doOnNext(cambios::setActivo)
+                .flatMap(valor -> usuarioIn.actualizar(id, cambios))
+                .map(actualizado -> ResponseEntity.ok(ActionResponse.ok("Usuario actualizado",
+                        DtoMapper.toUsuarioResponse(actualizado))));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ActionResponse<Void>> eliminar(@PathVariable Long id) {
-        usuarioIn.eliminar(id);
-        return ResponseEntity.ok(ActionResponse.ok("Usuario eliminado", null));
+    public Mono<ResponseEntity<ActionResponse<Void>>> eliminar(@PathVariable Long id) {
+        return usuarioIn.eliminar(id)
+                .then(Mono.fromSupplier(() -> ResponseEntity.ok(ActionResponse.ok("Usuario eliminado", null))));
     }
 
     private Usuario toDomain(UsuarioRequest request) {

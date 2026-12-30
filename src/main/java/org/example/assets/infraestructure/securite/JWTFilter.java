@@ -1,22 +1,22 @@
 package org.example.assets.infraestructure.securite;
 
 import io.jsonwebtoken.JwtException;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.stereotype.Component;
-import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.server.WebFilter;
+import org.springframework.web.server.WebFilterChain;
+import reactor.core.publisher.Mono;
 
-import java.io.IOException;
+import java.util.Optional;
 
-@Component
-public class JWTFilter extends OncePerRequestFilter {
+/** No es @Component: WebFlux lo ejecutaría también fuera de la cadena de seguridad (ver SecurityConfig). */
+public class JWTFilter implements WebFilter {
+
+    private static final String PREFIJO = "Bearer ";
 
     private final JWTService jwtService;
     private final UsuarioDetailsService usuarioDetailsService;
@@ -27,34 +27,27 @@ public class JWTFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
-        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+    public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
+        // Optional evita usar switchIfEmpty con la cadena, que siempre termina vacía y se ejecutaría dos veces.
+        return autenticar(exchange)
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty())
+                .flatMap(auth -> auth
+                        .map(a -> chain.filter(exchange)
+                                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(a)))
+                        .orElseGet(() -> chain.filter(exchange)));
+    }
 
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
-            try {
-                String username = jwtService.leer(token).getSubject();
-                if (username != null) {
-                    UserDetails usuario = usuarioDetailsService.loadUserByUsername(username);
-                    if (!usuario.isEnabled()) {
-                        SecurityContextHolder.clearContext();
-                        filterChain.doFilter(request, response);
-                        return;
-                    }
-                    UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                            usuario.getUsername(),
-                            null,
-                            usuario.getAuthorities()
-                    );
-                    SecurityContextHolder.getContext().setAuthentication(auth);
-                }
-            } catch (JwtException | IllegalArgumentException | UsernameNotFoundException e) {
-                SecurityContextHolder.clearContext();
-            }
-        }
-
-        filterChain.doFilter(request, response);
+    /** Termina vacío si no hay token, si no es válido o si el usuario no existe o está inactivo. */
+    private Mono<Authentication> autenticar(ServerWebExchange exchange) {
+        return Mono.justOrEmpty(exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION))
+                .filter(header -> header.startsWith(PREFIJO))
+                .mapNotNull(header -> jwtService.leer(header.substring(PREFIJO.length())).getSubject())
+                .onErrorResume(ex -> ex instanceof JwtException || ex instanceof IllegalArgumentException,
+                        ex -> Mono.empty())
+                .flatMap(usuarioDetailsService::findByUsername)
+                .filter(UserDetails::isEnabled)
+                .map(usuario -> new UsernamePasswordAuthenticationToken(
+                        usuario.getUsername(), null, usuario.getAuthorities()));
     }
 }

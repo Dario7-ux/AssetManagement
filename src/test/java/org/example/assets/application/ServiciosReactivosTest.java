@@ -10,7 +10,6 @@ import org.example.assets.domain.models.Categoria;
 import org.example.assets.domain.models.PeriodoDepreciacion;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 
 import java.math.BigDecimal;
@@ -18,7 +17,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,8 +30,9 @@ class ServiciosReactivosTest {
     void historialEmiteUnElementoPorAnio() {
         Activo activo = Activo.nuevo("A-1", "Camioneta", null, null, "S-1", new BigDecimal("20000"), "USD",
                 LocalDate.parse("2024-01-01"), null, categoria);
+        when(activos.buscarPorId(1L)).thenReturn(Mono.just(activo));
         Clock reloj = Clock.fixed(Instant.parse("2026-12-31T12:00:00Z"), ZoneOffset.UTC);
-        DepreciacionService servicio = new DepreciacionService(id -> Mono.just(activo), reloj);
+        DepreciacionService servicio = new DepreciacionService(activos, reloj);
 
         StepVerifier.create(servicio.historialAnual(1L).map(PeriodoDepreciacion::anio))
                 .expectNext(2024, 2025, 2026)
@@ -42,7 +41,8 @@ class ServiciosReactivosTest {
 
     @Test
     void activoInexistenteTerminaEnError() {
-        DepreciacionService servicio = new DepreciacionService(id -> Mono.empty(), Clock.systemUTC());
+        when(activos.buscarPorId(99L)).thenReturn(Mono.empty());
+        DepreciacionService servicio = new DepreciacionService(activos, Clock.systemUTC());
 
         StepVerifier.create(servicio.consultar(99L)).verifyError(RecursoNoEncontradoException.class);
     }
@@ -52,10 +52,12 @@ class ServiciosReactivosTest {
 
     private ActivoService activoService() {
         CategoriaRepositoryPort categorias = mock(CategoriaRepositoryPort.class);
-        when(categorias.buscarPorId(1L)).thenReturn(Optional.of(categoria));
-        when(activos.guardar(any())).thenAnswer(i -> i.getArgument(0));
+        when(categorias.buscarPorId(1L)).thenReturn(Mono.just(categoria));
+        when(activos.guardar(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        when(activos.buscarPorCodigoInventario(any())).thenReturn(Mono.empty());
+        when(activos.buscarPorNumeroSerie(any())).thenReturn(Mono.empty());
         return new ActivoService(activos, mock(AsignacionRepositoryPort.class),
-                mock(MantenimientoRepositoryPort.class), categorias, cambio, Schedulers.immediate());
+                mock(MantenimientoRepositoryPort.class), categorias, cambio);
     }
 
     private Activo moto(String costo, String moneda) {
@@ -80,7 +82,7 @@ class ServiciosReactivosTest {
 
     @Test
     void editarConOtraMonedaConvierteElCosto() {
-        when(activos.buscarPorId(5L)).thenReturn(Optional.of(moto("80", "USD")));
+        when(activos.buscarPorId(5L)).thenReturn(Mono.just(moto("80", "USD")));
         when(cambio.convertir(new BigDecimal("100"), "EUR", "USD")).thenReturn(Mono.just(new BigDecimal("110.00")));
 
         StepVerifier.create(activoService().actualizar(5L, moto("100", "EUR")))
@@ -90,7 +92,7 @@ class ServiciosReactivosTest {
 
     @Test
     void editarUnActivoAntiguoEnEurosNoConvierteDosVeces() {
-        when(activos.buscarPorId(5L)).thenReturn(Optional.of(moto("110.00", "EUR")));
+        when(activos.buscarPorId(5L)).thenReturn(Mono.just(moto("110.00", "EUR")));
 
         StepVerifier.create(activoService().actualizar(5L, moto("110", "EUR")))
                 .assertNext(a -> enDolares(a, "110"))
@@ -100,7 +102,7 @@ class ServiciosReactivosTest {
 
     @Test
     void siFallaElTipoDeCambioNoSeGuardaNada() {
-        when(activos.buscarPorId(5L)).thenReturn(Optional.of(moto("80", "USD")));
+        when(activos.buscarPorId(5L)).thenReturn(Mono.just(moto("80", "USD")));
         when(cambio.convertir(any(), any(), any())).thenReturn(Mono.error(new DatoInvalidoException("sin tasa")));
 
         StepVerifier.create(activoService().actualizar(5L, moto("100", "EUR")))

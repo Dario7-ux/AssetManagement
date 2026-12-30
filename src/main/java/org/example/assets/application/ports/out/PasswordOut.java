@@ -1,9 +1,11 @@
 package org.example.assets.application.ports.out;
 
+import reactor.core.publisher.Mono;
+
 public interface PasswordOut {
 
-    String encode(CharSequence rawPassword);
+    Mono<String> encode(CharSequence rawPassword);
 
-    boolean matches(CharSequence rawPassword, String encodedPassword);
+    Mono<Boolean> matches(CharSequence rawPassword, String encodedPassword);
 }
 

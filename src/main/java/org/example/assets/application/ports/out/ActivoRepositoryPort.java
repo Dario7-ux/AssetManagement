@@ -2,27 +2,26 @@ package org.example.assets.application.ports.out;
 
 import org.example.assets.domain.models.Activo;
 import org.example.assets.domain.models.EstadoActivo;
-
-import java.util.List;
-import java.util.Optional;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface ActivoRepositoryPort {
 
-    Activo guardar(Activo activo);
+    Mono<Activo> guardar(Activo activo);
 
-    Optional<Activo> buscarPorId(Long id);
+    Mono<Activo> buscarPorId(Long id);
 
-    Optional<Activo> buscarPorCodigoInventario(String codigoInventario);
+    Mono<Activo> buscarPorCodigoInventario(String codigoInventario);
 
-    Optional<Activo> buscarPorNumeroSerie(String numeroSerie);
+    Mono<Activo> buscarPorNumeroSerie(String numeroSerie);
 
-    List<Activo> listarTodos();
+    Flux<Activo> listarTodos();
 
-    List<Activo> listarPorEstado(EstadoActivo estado);
+    Flux<Activo> listarPorEstado(EstadoActivo estado);
 
-    boolean existePorCategoriaId(Long categoriaId);
+    Mono<Boolean> existePorCategoriaId(Long categoriaId);
 
-    Optional<Activo> buscarPorIdConBloqueo(Long id);
+    Mono<Activo> buscarPorIdConBloqueo(Long id);
 
-    void eliminar(Long id);
+    Mono<Void> eliminar(Long id);
 }

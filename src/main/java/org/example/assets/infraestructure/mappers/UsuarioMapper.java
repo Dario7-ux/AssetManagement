@@ -1,5 +1,6 @@
 package org.example.assets.infraestructure.mappers;
 
+import org.example.assets.domain.models.Empleado;
 import org.example.assets.domain.models.Rol;
 import org.example.assets.domain.models.Usuario;
 import org.example.assets.infraestructure.entities.UsuarioEntity;
@@ -8,7 +9,7 @@ import java.util.Locale;
 
 public class UsuarioMapper {
 
-    public static Usuario toDomain(UsuarioEntity entity) {
+    public static Usuario toDomain(UsuarioEntity entity, Empleado empleado) {
         if (entity == null) {
             return null;
         }
@@ -30,7 +31,7 @@ public class UsuarioMapper {
                 entity.getModificado()
         );
         usuario.setEmail(entity.getEmail());
-        usuario.setEmpleado(EmpleadoMapper.toDomain(entity.getEmpleado()));
+        usuario.setEmpleado(empleado);
         return usuario;
     }
 
@@ -44,7 +45,7 @@ public class UsuarioMapper {
                 .email(domain.getEmail())
                 .password(domain.getPassword())
                 .rol(domain.getRol() != null ? domain.getRol().name() : "EMPLEADO")
-                .empleado(EmpleadoMapper.toEntity(domain.getEmpleado()))
+                .empleadoId(domain.getEmpleado() != null ? domain.getEmpleado().getId() : null)
                 .activo(domain.isActivo())
                 .creado(domain.getCreado())
                 .modificado(domain.getModificado())

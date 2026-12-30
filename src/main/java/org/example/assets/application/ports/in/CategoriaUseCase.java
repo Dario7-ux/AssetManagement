@@ -1,18 +1,18 @@
 package org.example.assets.application.ports.in;
 
 import org.example.assets.domain.models.Categoria;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface CategoriaUseCase {
 
-    Categoria registrar(Categoria categoria);
+    Mono<Categoria> registrar(Categoria categoria);
 
-    Categoria actualizar(Long id, Categoria categoria);
+    Mono<Categoria> actualizar(Long id, Categoria categoria);
 
-    void eliminar(Long id);
+    Mono<Void> eliminar(Long id);
 
-    Categoria buscarPorId(Long id);
+    Mono<Categoria> buscarPorId(Long id);
 
-    List<Categoria> listarTodas();
+    Flux<Categoria> listarTodas();
 }

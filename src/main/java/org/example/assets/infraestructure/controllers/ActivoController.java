@@ -9,6 +9,7 @@ import org.example.assets.application.ports.in.RegistrarActivoUseCase;
 import org.example.assets.domain.models.Activo;
 import org.example.assets.domain.models.Categoria;
 import org.example.assets.domain.models.EstadoActivo;
+import org.example.assets.domain.models.Rol;
 import org.example.assets.infraestructure.controllers.dtos.ActionResponse;
 import org.example.assets.infraestructure.controllers.dtos.ActivoRequest;
 import org.example.assets.infraestructure.controllers.dtos.ActivoResponse;
@@ -17,8 +18,6 @@ import org.example.assets.infraestructure.mappers.DtoMapper;
 import org.example.assets.infraestructure.securite.UsuarioActualService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.example.assets.domain.models.Rol;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Mono;
 
@@ -57,39 +56,31 @@ public class ActivoController {
                 request.getFinGarantia(),
                 request.getCategoriaId()
         ).map(registrado -> ResponseEntity.status(HttpStatus.CREATED)
-                .body(ActionResponse.ok("Activo registrado exitosamente en el inventario", DtoMapper.toActivoResponse(registrado))));
+                        .body(ActionResponse.ok("Activo registrado exitosamente en el inventario", DtoMapper.toActivoResponse(registrado))));
     }
 
     @GetMapping
     @Operation(summary = "Listar activos", description = "Retorna el inventario de activos con filtros opcionales por estado o departamento")
-    public ResponseEntity<ActionResponse<List<ActivoResponse>>> listar(
-            @RequestParam(required = false) EstadoActivo estado,
-            org.springframework.security.core.Authentication authentication) {
+    public Mono<ResponseEntity<ActionResponse<List<ActivoResponse>>>> listar(
+            @RequestParam(required = false) EstadoActivo estado) {
 
-        List<Activo> activos = gestionarActivoUseCase.listarTodos();
-        if (usuarioActual.obtener().getRol() == Rol.EMPLEADO) {
-            activos = gestionarActivoUseCase.listarAsignadosAEmpleado(usuarioActual.empleadoId());
-        }
-        if (estado != null) {
-            activos = activos.stream().filter(activo -> activo.getEstado() == estado).toList();
-        }
-
-        List<ActivoResponse> listado = activos.stream()
+        return usuarioActual.obtener()
+                .flatMapMany(usuario -> usuario.getRol() == Rol.EMPLEADO
+                        ? gestionarActivoUseCase.listarAsignadosAEmpleado(UsuarioActualService.empleadoId(usuario))
+                                .filter(activo -> estado == null || activo.getEstado() == estado)
+                        : gestionarActivoUseCase.listarPorEstado(estado))
                 .map(DtoMapper::toActivoResponse)
-                .toList();
-
-        return ResponseEntity.ok(ActionResponse.ok("Inventario de activos obtenido", listado));
+                .collectList()
+                .map(listado -> ResponseEntity.ok(ActionResponse.ok("Inventario de activos obtenido", listado)));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Consultar activo por ID", description = "Obtiene los detalles de un activo especifico")
-    public ResponseEntity<ActionResponse<ActivoResponse>> buscarPorId(@PathVariable Long id) {
-        Activo activo = gestionarActivoUseCase.buscarPorId(id);
-        if (usuarioActual.obtener().getRol() == Rol.EMPLEADO
-                && !gestionarActivoUseCase.estaAsignadoAEmpleado(id, usuarioActual.empleadoId())) {
-            throw new AccessDeniedException("Solo puede consultar activos asignados actualmente a su empleado");
-        }
-        return ResponseEntity.ok(ActionResponse.ok("Activo encontrado", DtoMapper.toActivoResponse(activo)));
+    public Mono<ResponseEntity<ActionResponse<ActivoResponse>>> buscarPorId(@PathVariable Long id) {
+        return gestionarActivoUseCase.buscarPorId(id)
+                .flatMap(activo -> usuarioActual.validarAccesoAlActivo(id).thenReturn(activo))
+                .map(activo -> ResponseEntity.ok(ActionResponse.ok("Activo encontrado",
+                        DtoMapper.toActivoResponse(activo))));
     }
 
     @PutMapping("/{id}")
@@ -116,18 +107,18 @@ public class ActivoController {
 
     @PutMapping("/{id}/estado")
     @Operation(summary = "Cambiar estado de un activo", description = "Actualiza el estado operativo del activo (Requiere ADMIN o GESTOR)")
-    public ResponseEntity<ActionResponse<ActivoResponse>> cambiarEstado(
+    public Mono<ResponseEntity<ActionResponse<ActivoResponse>>> cambiarEstado(
             @PathVariable Long id,
             @Valid @RequestBody CambioEstadoRequest request) {
 
-        Activo actualizado = gestionarActivoUseCase.cambiarEstado(id, request.getEstado());
-        return ResponseEntity.ok(ActionResponse.ok("Estado del activo actualizado a " + request.getEstado(), DtoMapper.toActivoResponse(actualizado)));
+        return gestionarActivoUseCase.cambiarEstado(id, request.getEstado())
+                .map(actualizado -> ResponseEntity.ok(ActionResponse.ok("Estado del activo actualizado a " + request.getEstado(), DtoMapper.toActivoResponse(actualizado))));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Eliminar un activo", description = "Elimina un activo si no esta asignado actualmente (Requiere ADMIN)")
-    public ResponseEntity<ActionResponse<Void>> eliminar(@PathVariable Long id) {
-        gestionarActivoUseCase.eliminar(id);
-        return ResponseEntity.ok(ActionResponse.ok("Activo eliminado exitosamente", null));
+    public Mono<ResponseEntity<ActionResponse<Void>>> eliminar(@PathVariable Long id) {
+        return gestionarActivoUseCase.eliminar(id)
+                .then(Mono.fromSupplier(() -> ResponseEntity.ok(ActionResponse.ok("Activo eliminado exitosamente", null))));
     }
 }

@@ -1,5 +1,6 @@
 package org.example.assets.infraestructure.mappers;
 
+import org.example.assets.domain.models.Departamento;
 import org.example.assets.domain.models.Empleado;
 import org.example.assets.infraestructure.controllers.dtos.EmpleadoRequest;
 import org.example.assets.infraestructure.entities.EmpleadoEntity;
@@ -20,17 +21,17 @@ public final class EmpleadoMapper {
         return empleado;
     }
 
-    public static Empleado toDomain(EmpleadoEntity entity) {
+    public static Empleado toDomain(EmpleadoEntity entity, Departamento departamento) {
         if (entity == null) return null;
         Empleado empleado = new Empleado(
                 entity.getId(),
-                entity.getDepartamento() != null ? entity.getDepartamento().getId() : null,
+                entity.getDepartamentoId(),
                 entity.getCedula(),
                 entity.getNombres(),
                 entity.getApellidos(),
                 entity.getCargo(),
                 Boolean.TRUE.equals(entity.getActivo()),
-                DepartamentoMapper.toDomain(entity.getDepartamento()));
+                departamento);
         return empleado;
     }
 
@@ -43,9 +44,7 @@ public final class EmpleadoMapper {
         entity.setApellidos(domain.getApellidos());
         entity.setCargo(domain.getCargo());
         entity.setActivo(domain.isActivo());
-        if (domain.getDepartamento() != null) {
-            entity.setDepartamento(DepartamentoMapper.toEntity(domain.getDepartamento()));
-        }
+        entity.setDepartamentoId(domain.getDepartamentoId());
         return entity;
     }
 }

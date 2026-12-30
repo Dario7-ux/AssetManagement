@@ -1,19 +1,23 @@
 package org.example.assets.infraestructure.mappers;
 
+import org.example.assets.domain.models.Activo;
+import org.example.assets.domain.models.Empleado;
 import org.example.assets.domain.models.Mantenimiento;
+import org.example.assets.domain.models.Usuario;
 import org.example.assets.infraestructure.entities.MantenimientoEntity;
 
 public final class MantenimientoMapper {
     private MantenimientoMapper() {
     }
 
-    public static Mantenimiento toDomain(MantenimientoEntity entity) {
+    public static Mantenimiento toDomain(MantenimientoEntity entity, Activo activo, Empleado empleado,
+                                         Usuario usuario) {
         if (entity == null) return null;
         Mantenimiento model = new Mantenimiento();
         model.setId(entity.getId());
-        model.setActivo(ActivoMapper.toDomain(entity.getActivo()));
-        model.setEmpleado(EmpleadoMapper.toDomain(entity.getEmpleado()));
-        model.setUsuario(UsuarioMapper.toDomain(entity.getUsuario()));
+        model.setActivo(activo);
+        model.setEmpleado(empleado);
+        model.setUsuario(usuario);
         model.setTipo(entity.getTipo());
         model.setDescripcion(entity.getDescripcion());
         model.setEstado(entity.getEstado());
@@ -26,9 +30,9 @@ public final class MantenimientoMapper {
         if (model == null) return null;
         return MantenimientoEntity.builder()
                 .id(model.getId())
-                .activo(ActivoMapper.toEntity(model.getActivo()))
-                .empleado(EmpleadoMapper.toEntity(model.getEmpleado()))
-                .usuario(UsuarioMapper.toEntity(model.getUsuario()))
+                .activoId(model.getActivo().getId())
+                .empleadoId(model.getEmpleado().getId())
+                .usuarioId(model.getUsuario() != null ? model.getUsuario().getId() : null)
                 .tipo(model.getTipo())
                 .descripcion(model.getDescripcion())
                 .estado(model.getEstado())

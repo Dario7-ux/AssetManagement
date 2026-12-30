@@ -1,7 +1,7 @@
 package org.example.assets.application.services;
 
 import org.example.assets.application.ports.in.ConsultarDepreciacionUseCase;
-import org.example.assets.application.ports.out.ActivoReactivoPort;
+import org.example.assets.application.ports.out.ActivoRepositoryPort;
 import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.RecursoNoEncontradoException;
 import org.example.assets.domain.models.Depreciacion;
@@ -14,10 +14,10 @@ import java.time.LocalDate;
 
 public class DepreciacionService implements ConsultarDepreciacionUseCase {
 
-    private final ActivoReactivoPort activos;
+    private final ActivoRepositoryPort activos;
     private final Clock reloj;
 
-    public DepreciacionService(ActivoReactivoPort activos, Clock reloj) {
+    public DepreciacionService(ActivoRepositoryPort activos, Clock reloj) {
         this.activos = activos;
         this.reloj = reloj;
     }

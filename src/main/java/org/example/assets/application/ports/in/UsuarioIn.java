@@ -1,23 +1,23 @@
 package org.example.assets.application.ports.in;
 
 import org.example.assets.domain.models.Usuario;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface UsuarioIn {
 
-    Usuario registrar(Usuario usuario);
+    Mono<Usuario> registrar(Usuario usuario);
 
-    Usuario actualizar(Long id, Usuario usuario);
+    Mono<Usuario> actualizar(Long id, Usuario usuario);
 
-    Usuario actualizarPerfil(String usernameActual, String username, String email,
-                             String password, String nombres, String apellidos);
+    Mono<Usuario> actualizarPerfil(String usernameActual, String username, String email,
+                                   String password, String nombres, String apellidos);
 
-    void eliminar(Long id);
+    Mono<Void> eliminar(Long id);
 
-    Usuario buscarPorUsername(String username);
+    Mono<Usuario> buscarPorUsername(String username);
 
-    Usuario buscarPorId(Long id);
+    Mono<Usuario> buscarPorId(Long id);
 
-    List<Usuario> listarTodos();
+    Flux<Usuario> listarTodos();
 }

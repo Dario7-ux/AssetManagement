@@ -1,21 +1,20 @@
 package org.example.assets.application.ports.out;
 
 import org.example.assets.domain.models.Departamento;
-
-import java.util.List;
-import java.util.Optional;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface DepartamentoRepositoryPort {
 
-    Departamento guardar(Departamento departamento);
+    Mono<Departamento> guardar(Departamento departamento);
 
-    Optional<Departamento> buscarPorId(Long id);
+    Mono<Departamento> buscarPorId(Long id);
 
-    Optional<Departamento> buscarPorCodigo(String codigo);
+    Mono<Departamento> buscarPorCodigo(String codigo);
 
-    List<Departamento> listarTodos();
+    Flux<Departamento> listarTodos();
 
-    Optional<Departamento> buscarPorNombre(String nombre);
+    Mono<Departamento> buscarPorNombre(String nombre);
 
-    void eliminar(Long id);
+    Mono<Void> eliminar(Long id);
 }

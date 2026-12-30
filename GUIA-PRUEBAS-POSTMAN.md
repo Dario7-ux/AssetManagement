@@ -19,9 +19,9 @@ Inicia la aplicación en Windows PowerShell:
 $env:JAVA_HOME = "C:\Program Files\Java\jdk-25.0.3"
 .\mvnw.cmd spring-boot:run
 ```
-Verifica en consola que Tomcat arranque en el puerto `8080`:
+Verifica en consola que Netty arranque en el puerto `8080`:
 ```text
-Tomcat started on port 8080 (http) with context path '/'
+Netty started on port 8080 (http)
 AssetManagementApplication started in ... seconds
 ```
 

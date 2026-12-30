@@ -1,12 +1,15 @@
 package org.example.assets.infraestructure.entities;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.relational.core.mapping.InsertOnlyProperty;
+import org.springframework.data.relational.core.mapping.Table;
 import lombok.*;
 
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "empleados")
+@Table("empleados")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -14,44 +17,24 @@ import java.time.LocalDateTime;
 @Builder
 public class EmpleadoEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "departamento_id", nullable = false)
-    private DepartamentoEntity departamento;
+    private Long departamentoId;
 
-    @Column(nullable = false, unique = true, length = 20)
     private String cedula;
 
-    @Column(nullable = false, length = 100)
     private String nombres;
 
-    @Column(nullable = false, length = 100)
     private String apellidos;
 
-    @Column(length = 100)
     private String cargo;
 
-    @Column(nullable = false)
     private Boolean activo;
 
-    @Column(name = "creado", updatable = false)
+    @CreatedDate
+    @InsertOnlyProperty
     private LocalDateTime creado;
 
-    @Column(name = "modificado")
+    @LastModifiedDate
     private LocalDateTime modificado;
-
-    @PrePersist
-    void prePersist() {
-        LocalDateTime now = LocalDateTime.now();
-        if (creado == null) creado = now;
-        if (modificado == null) modificado = now;
-        if (activo == null) activo = true;
-    }
-
-    @PreUpdate
-    void preUpdate() {
-        modificado = LocalDateTime.now();
-    }
 }

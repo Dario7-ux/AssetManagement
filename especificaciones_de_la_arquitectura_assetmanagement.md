@@ -42,7 +42,7 @@ La base de datos se denomina **`asset_management_db`**.
 
 ```text
 src/main/java/org/example/assets/
-├── domain/                               # NÚCLEO DE NEGOCIO (Sin Spring/JPA)
+├── domain/                               # NÚCLEO DE NEGOCIO (Sin Spring/Reactor)
 │   ├── models/
 │   │   ├── Activo.java                   # Entidad con lógica de ciclo de vida
 │   │   ├── CategoriaActivo.java          # Criterios de depreciación y clasificación
@@ -84,9 +84,9 @@ src/main/java/org/example/assets/
     │   ├── CategoriaController.java
     │   ├── DepartamentoController.java
     │   └── AuthController.java
-    ├── entities/                         # JPA Entities (@Table, @Column, @ManyToOne)
+    ├── entities/                         # Entidades R2DBC (@Table, @Id)
     ├── mappers/                          # Conversores Domain Model <-> Entity <-> DTO
-    ├── repository/                       # Spring Data JPA + Adapters
+    ├── repository/                       # ReactiveCrudRepository (R2DBC)
     ├── adapters/                         # TipoCambioHttpAdapter, NotificacionEmailAdapter
     ├── security/                         # Spring Security 6, JWTFilter, PasswordEncoder
     └── config/                           # BeanConfig, OpenApiConfig, UsuarioInicial
@@ -129,7 +129,7 @@ src/main/java/org/example/assets/
 1. **Base de Datos (`database.sql`)**: Crear el DDL con las tablas `usuarios`, `categorias`, `departamentos`, `activos`, `asignaciones`, constraints y datos de prueba.
 2. **Dominio**: Definir los modelos puros y las excepciones de dominio.
 3. **Puertos y Servicios**: Implementar los casos de uso (`RegistrarActivoUseCase`, `AsignarActivoUseCase`, etc.).
-4. **Infraestructura y Persistencia**: Implementar entidades JPA, repositorios, mappers y adaptadores HTTP/Email.
+4. **Infraestructura y Persistencia**: Implementar entidades R2DBC, repositorios, mappers y adaptadores HTTP/Email.
 5. **Controladores REST y DTOs**: Exponer los endpoints con OpenAPI y `@Valid`.
 6. **Seguridad y Configuración**: Configuración de Beans, Spring Security 6 y JWT.
 7. **Documentación y Pruebas**: Crear tests unitarios del dominio (`ActivoDomainTest`) y guías para Postman.

@@ -1,25 +1,24 @@
 package org.example.assets.application.ports.out;
 
 import org.example.assets.domain.models.Usuario;
-
-import java.util.List;
-import java.util.Optional;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface UsuarioOut {
 
-    Usuario guardar(Usuario usuario);
+    Mono<Usuario> guardar(Usuario usuario);
 
-    Optional<Usuario> buscarPorUsername(String username);
+    Mono<Usuario> buscarPorUsername(String username);
 
-    Optional<Usuario> buscarPorEmail(String email);
+    Mono<Usuario> buscarPorEmail(String email);
 
-    Optional<Usuario> buscarPorId(Long id);
+    Mono<Usuario> buscarPorId(Long id);
 
-    List<Usuario> listarTodos();
+    Flux<Usuario> listarTodos();
 
-    boolean existePorEmpleadoId(Long empleadoId);
+    Mono<Boolean> existePorEmpleadoId(Long empleadoId);
 
-    boolean existePorEmpleadoIdExcluyendoUsuario(Long empleadoId, Long usuarioId);
+    Mono<Boolean> existePorEmpleadoIdExcluyendoUsuario(Long empleadoId, Long usuarioId);
 
-    void eliminar(Long id);
+    Mono<Void> eliminar(Long id);
 }

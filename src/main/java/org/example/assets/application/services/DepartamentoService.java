@@ -8,8 +8,10 @@ import org.example.assets.domain.exception.RecursoNoEncontradoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.Departamento;
 import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-import java.util.List;
+import java.math.BigDecimal;
 
 public class DepartamentoService implements DepartamentoUseCase {
 
@@ -22,35 +24,31 @@ public class DepartamentoService implements DepartamentoUseCase {
     }
 
     @Override
-    public Departamento registrar(Departamento departamento) {
-        if (departamento == null) {
-            throw new DatoInvalidoException("El departamento es obligatorio");
-        }
-        departamento.validar();
-
-        departamentoRepositoryPort.buscarPorCodigo(departamento.getCodigo().trim()).ifPresent(d -> {
-            throw new ReglaNegocioException("Ya existe un departamento con el código '" + departamento.getCodigo() + "'");
+    public Mono<Departamento> registrar(Departamento departamento) {
+        return Mono.defer(() -> {
+            validar(departamento);
+            return validarUnicos(departamento, null,
+                    "Ya existe un departamento con el código '" + departamento.getCodigo() + "'",
+                    "Ya existe un departamento con el nombre '" + departamento.getNombre() + "'")
+                    .then(Mono.defer(() -> departamentoRepositoryPort.guardar(departamento)));
         });
-        departamentoRepositoryPort.buscarPorNombre(departamento.getNombre().trim()).ifPresent(d -> {
-            throw new ReglaNegocioException("Ya existe un departamento con el nombre '" + departamento.getNombre() + "'");
-        });
-
-        return departamentoRepositoryPort.guardar(departamento);
     }
 
     @Override
-    public Departamento actualizar(Long id, Departamento departamento) {
-        Departamento anterior = buscarPorId(id);
-        validarNombreCodigo(departamento);
-        departamentoRepositoryPort.buscarPorCodigo(departamento.getCodigo().trim())
-                .filter(d -> !d.getId().equals(id))
-                .ifPresent(d -> { throw new ReglaNegocioException("El código del departamento ya está en uso"); });
-        departamentoRepositoryPort.buscarPorNombre(departamento.getNombre().trim())
-                .filter(d -> !d.getId().equals(id))
-                .ifPresent(d -> { throw new ReglaNegocioException("El nombre del departamento ya está en uso"); });
-        departamento.setId(id);
+    public Mono<Departamento> actualizar(Long id, Departamento departamento) {
+        return buscarPorId(id).flatMap(anterior -> {
+            validar(departamento);
+            return validarUnicos(departamento, id,
+                    "El código del departamento ya está en uso",
+                    "El nombre del departamento ya está en uso")
+                    .then(Mono.defer(() -> guardarCambios(anterior, departamento)));
+        });
+    }
+
+    private Mono<Departamento> guardarCambios(Departamento anterior, Departamento departamento) {
+        departamento.setId(anterior.getId());
         if (departamento.getPresupuestoMaximo() == null
-                || departamento.getPresupuestoMaximo().compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                || departamento.getPresupuestoMaximo().compareTo(BigDecimal.ZERO) <= 0) {
             departamento.setPresupuestoMaximo(anterior.getPresupuestoMaximo());
         }
         anterior.validarNuevoPresupuesto(departamento.getPresupuestoMaximo());
@@ -59,30 +57,45 @@ public class DepartamentoService implements DepartamentoUseCase {
         return departamentoRepositoryPort.guardar(departamento);
     }
 
-    private void validarNombreCodigo(Departamento departamento) {
+    private void validar(Departamento departamento) {
         if (departamento == null) throw new DatoInvalidoException("El departamento es obligatorio");
         departamento.validar();
     }
 
+    private Mono<Void> validarUnicos(Departamento departamento, Long id, String codigoRepetido, String nombreRepetido) {
+        return rechazarSiEsOtro(departamentoRepositoryPort.buscarPorCodigo(departamento.getCodigo().trim()),
+                id, codigoRepetido)
+                .then(Mono.defer(() -> rechazarSiEsOtro(
+                        departamentoRepositoryPort.buscarPorNombre(departamento.getNombre().trim()),
+                        id, nombreRepetido)));
+    }
+
+    private Mono<Void> rechazarSiEsOtro(Mono<Departamento> busqueda, Long id, String mensaje) {
+        return busqueda.filter(d -> !d.getId().equals(id))
+                .flatMap(d -> Mono.error(new ReglaNegocioException(mensaje)));
+    }
+
     @Override
     @Transactional
-    public void eliminar(Long id) {
-        Departamento departamento = buscarPorId(id);
-        departamento.validarEliminacion(empleadoOut.existePorDepartamento(id));
-        departamentoRepositoryPort.eliminar(id);
+    public Mono<Void> eliminar(Long id) {
+        return buscarPorId(id)
+                .flatMap(departamento -> empleadoOut.existePorDepartamento(id)
+                        .doOnNext(departamento::validarEliminacion))
+                .then(Mono.defer(() -> departamentoRepositoryPort.eliminar(id)));
     }
 
     @Override
-    public Departamento buscarPorId(Long id) {
+    public Mono<Departamento> buscarPorId(Long id) {
         if (id == null) {
-            throw new DatoInvalidoException("El id del departamento es obligatorio");
+            return Mono.error(new DatoInvalidoException("El id del departamento es obligatorio"));
         }
         return departamentoRepositoryPort.buscarPorId(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Departamento con id " + id + " no encontrado"));
+                .switchIfEmpty(Mono.error(() ->
+                        new RecursoNoEncontradoException("Departamento con id " + id + " no encontrado")));
     }
 
     @Override
-    public List<Departamento> listarTodos() {
+    public Flux<Departamento> listarTodos() {
         return departamentoRepositoryPort.listarTodos();
     }
 }

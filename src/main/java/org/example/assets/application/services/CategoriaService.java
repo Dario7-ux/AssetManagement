@@ -8,8 +8,8 @@ import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.Categoria;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public class CategoriaService implements CategoriaUseCase {
     private final CategoriaRepositoryPort categorias;
@@ -21,20 +21,23 @@ public class CategoriaService implements CategoriaUseCase {
     }
 
     @Override
-    public Categoria registrar(Categoria categoria) {
-        validar(categoria);
-        validarUnicos(categoria, null);
-        return categorias.guardar(categoria);
+    public Mono<Categoria> registrar(Categoria categoria) {
+        return Mono.defer(() -> {
+            validar(categoria);
+            return validarUnicos(categoria, null)
+                    .then(Mono.defer(() -> categorias.guardar(categoria)));
+        });
     }
 
     @Override
-    public Categoria actualizar(Long id, Categoria cambios) {
-        Categoria anterior = buscarPorId(id);
-        validar(cambios);
-        validarUnicos(cambios, id);
-        cambios.setId(id);
-        cambios.setCreado(anterior.getCreado());
-        return categorias.guardar(cambios);
+    public Mono<Categoria> actualizar(Long id, Categoria cambios) {
+        return buscarPorId(id).flatMap(anterior -> {
+            validar(cambios);
+            cambios.setId(id);
+            cambios.setCreado(anterior.getCreado());
+            return validarUnicos(cambios, id)
+                    .then(Mono.defer(() -> categorias.guardar(cambios)));
+        });
     }
 
     private void validar(Categoria categoria) {
@@ -42,32 +45,37 @@ public class CategoriaService implements CategoriaUseCase {
         categoria.validar();
     }
 
-    private void validarUnicos(Categoria categoria, Long id) {
-        categorias.buscarPorCodigo(categoria.getCodigo().trim())
-                .filter(c -> !c.getId().equals(id))
-                .ifPresent(c -> { throw new ReglaNegocioException("El código de categoría ya está registrado"); });
-        categorias.buscarPorNombre(categoria.getNombre().trim())
-                .filter(c -> !c.getId().equals(id))
-                .ifPresent(c -> { throw new ReglaNegocioException("El nombre de categoría ya está registrado"); });
+    private Mono<Void> validarUnicos(Categoria categoria, Long id) {
+        return rechazarSiEsOtra(categorias.buscarPorCodigo(categoria.getCodigo().trim()), id,
+                "El código de categoría ya está registrado")
+                .then(Mono.defer(() -> rechazarSiEsOtra(categorias.buscarPorNombre(categoria.getNombre().trim()), id,
+                        "El nombre de categoría ya está registrado")));
+    }
+
+    private Mono<Void> rechazarSiEsOtra(Mono<Categoria> busqueda, Long id, String mensaje) {
+        return busqueda.filter(c -> !c.getId().equals(id))
+                .flatMap(c -> Mono.error(new ReglaNegocioException(mensaje)));
     }
 
     @Override
     @Transactional
-    public void eliminar(Long id) {
-        Categoria categoria = buscarPorId(id);
-        categoria.validarEliminacion(activos.existePorCategoriaId(id));
-        categorias.eliminar(id);
+    public Mono<Void> eliminar(Long id) {
+        return buscarPorId(id)
+                .flatMap(categoria -> activos.existePorCategoriaId(id)
+                        .doOnNext(categoria::validarEliminacion))
+                .then(Mono.defer(() -> categorias.eliminar(id)));
     }
 
     @Override
-    public Categoria buscarPorId(Long id) {
-        if (id == null) throw new DatoInvalidoException("El id de la categoría es obligatorio");
+    public Mono<Categoria> buscarPorId(Long id) {
+        if (id == null) return Mono.error(new DatoInvalidoException("El id de la categoría es obligatorio"));
         return categorias.buscarPorId(id)
-                .orElseThrow(() -> new CategoriaNoEncontradaException("Categoría con id " + id + " no encontrada"));
+                .switchIfEmpty(Mono.error(() ->
+                        new CategoriaNoEncontradaException("Categoría con id " + id + " no encontrada")));
     }
 
     @Override
-    public List<Categoria> listarTodas() {
+    public Flux<Categoria> listarTodas() {
         return categorias.listarTodas();
     }
 }

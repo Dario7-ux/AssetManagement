@@ -1,24 +1,11 @@
 package org.example.assets.infraestructure.config;
 
-import org.example.assets.infraestructure.securite.LogInInterceptor;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.reactive.config.CorsRegistry;
+import org.springframework.web.reactive.config.WebFluxConfigurer;
 
 @Configuration
-public class WebConfig implements WebMvcConfigurer {
-
-    private final LogInInterceptor logInInterceptor;
-
-    public WebConfig(LogInInterceptor logInInterceptor) {
-        this.logInInterceptor = logInInterceptor;
-    }
-
-    @Override
-    public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(logInInterceptor).addPathPatterns("/api/**");
-    }
+public class WebConfig implements WebFluxConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
@@ -28,4 +15,3 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedHeaders("*");
     }
 }
-

@@ -1,18 +1,16 @@
 package org.example.assets.application.ports.out;
 
-import org.example.assets.domain.models.EstadoMantenimiento;
 import org.example.assets.domain.models.Mantenimiento;
-
-import java.util.List;
-import java.util.Optional;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public interface MantenimientoRepositoryPort {
-    Mantenimiento guardar(Mantenimiento mantenimiento);
-    Optional<Mantenimiento> buscarPorId(Long id);
-    List<Mantenimiento> listarTodos();
-    List<Mantenimiento> listarPorEmpleado(Long empleadoId);
-    boolean existeNoResueltoPorActivo(Long activoId);
-    boolean existePorActivo(Long activoId);
-    boolean existePorEmpleado(Long empleadoId);
-    boolean existePorUsuario(Long usuarioId);
+    Mono<Mantenimiento> guardar(Mantenimiento mantenimiento);
+    Mono<Mantenimiento> buscarPorId(Long id);
+    Flux<Mantenimiento> listarTodos();
+    Flux<Mantenimiento> listarPorEmpleado(Long empleadoId);
+    Mono<Boolean> existeNoResueltoPorActivo(Long activoId);
+    Mono<Boolean> existePorActivo(Long activoId);
+    Mono<Boolean> existePorEmpleado(Long empleadoId);
+    Mono<Boolean> existePorUsuario(Long usuarioId);
 }

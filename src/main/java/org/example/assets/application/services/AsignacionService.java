@@ -7,9 +7,10 @@ import org.example.assets.domain.exception.RecursoNoEncontradoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.*;
 import org.springframework.transaction.annotation.Transactional;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.time.LocalDate;
-import java.util.List;
 
 public class AsignacionService implements AsignarActivoUseCase {
     private final AsignacionRepositoryPort asignaciones;
@@ -35,94 +36,118 @@ public class AsignacionService implements AsignarActivoUseCase {
 
     @Override
     @Transactional
-    public Asignacion asignar(Long activoId, Long empleadoId, Long gestorId, LocalDate fechaAsignacion,
-                              boolean prestamo, LocalDate fechaLimiteDevolucion, String observaciones) {
+    public Mono<Asignacion> asignar(Long activoId, Long empleadoId, Long gestorId, LocalDate fechaAsignacion,
+                                    boolean prestamo, LocalDate fechaLimiteDevolucion, String observaciones) {
         if (activoId == null || empleadoId == null || gestorId == null) {
-            throw new DatoInvalidoException("Activo, empleado y gestor autenticado son obligatorios");
+            return Mono.error(new DatoInvalidoException("Activo, empleado y gestor autenticado son obligatorios"));
         }
-        Activo activo = activos.buscarPorIdConBloqueo(activoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Activo no encontrado"));
-        if (asignaciones.buscarActivaPorActivoId(activoId).isPresent()) {
-            throw new ReglaNegocioException("El activo ya tiene una asignación activa");
-        }
-        Empleado empleado = empleados.buscarPorId(empleadoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Empleado no encontrado"));
-        Usuario gestor = usuarios.buscarPorId(gestorId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Gestor autenticado no encontrado"));
-        if (gestor.getRol() != Rol.GESTOR && gestor.getRol() != Rol.ADMIN) {
-            throw new ReglaNegocioException("Solo GESTOR o ADMIN pueden asignar activos");
-        }
-        if (mantenimientos.existeNoResueltoPorActivo(activoId)) {
-            throw new ReglaNegocioException("No se puede asignar un activo con mantenimiento pendiente");
-        }
-        Departamento departamento = departamentoDe(empleado);
-        validarPresupuesto(departamento, activo);
-
-        Asignacion nueva = Asignacion.nueva(activo, empleado, gestor, fechaAsignacion,
-                prestamo, fechaLimiteDevolucion, observaciones);
-        activos.guardar(activo);
-        Asignacion guardada = asignaciones.guardar(nueva);
-        actualizarConsumo(departamento);
-        if (notificaciones != null) notificaciones.enviarNotificacionAsignacion(guardada);
-        return guardada;
+        return buscarActivoSinAsignar(activoId)
+                .flatMap(activo -> empleados.buscarPorId(empleadoId)
+                        .switchIfEmpty(noEncontrado("Empleado no encontrado"))
+                        .flatMap(empleado -> buscarGestor(gestorId)
+                                .flatMap(gestor -> validarSinMantenimiento(activoId)
+                                        .then(Mono.defer(() -> validarPresupuesto(empleado, activo)))
+                                        .then(Mono.fromSupplier(() -> Asignacion.nueva(activo, empleado, gestor,
+                                                fechaAsignacion, prestamo, fechaLimiteDevolucion, observaciones))))))
+                .flatMap(this::guardarYActualizarConsumo)
+                .flatMap(guardada -> notificaciones.enviarNotificacionAsignacion(guardada).thenReturn(guardada));
     }
 
     @Override
     @Transactional
-    public Asignacion devolver(Long asignacionId, LocalDate fechaDevolucion, String observacionesDevolucion) {
-        Asignacion asignacion = asignaciones.buscarPorIdConBloqueo(asignacionId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Asignación no encontrada"));
-        if (asignacion.getEstadoAsignacion() != EstadoAsignacion.ACTIVA) {
-            throw new ReglaNegocioException("La asignación ya está finalizada");
-        }
-        Activo activo = activos.buscarPorIdConBloqueo(asignacion.getActivo().getId())
-                .orElseThrow(() -> new RecursoNoEncontradoException("Activo de la asignación no encontrado"));
-        asignacion.setActivo(activo);
-        boolean mantenimientoPendiente = mantenimientos.existeNoResueltoPorActivo(activo.getId());
-        asignacion.registrarDevolucion(fechaDevolucion, observacionesDevolucion, mantenimientoPendiente);
-        activos.guardar(activo);
-        Asignacion actualizada = asignaciones.guardar(asignacion);
-        actualizarConsumo(departamentoDe(asignacion.getEmpleado()));
-        if (notificaciones != null) notificaciones.enviarNotificacionDevolucion(actualizada);
-        return actualizada;
+    public Mono<Asignacion> devolver(Long asignacionId, LocalDate fechaDevolucion, String observacionesDevolucion) {
+        return asignaciones.buscarPorIdConBloqueo(asignacionId)
+                .switchIfEmpty(noEncontrado("Asignación no encontrada"))
+                .filter(asignacion -> asignacion.getEstadoAsignacion() == EstadoAsignacion.ACTIVA)
+                .switchIfEmpty(Mono.error(() -> new ReglaNegocioException("La asignación ya está finalizada")))
+                .flatMap(asignacion -> activos.buscarPorIdConBloqueo(asignacion.getActivo().getId())
+                        .switchIfEmpty(noEncontrado("Activo de la asignación no encontrado"))
+                        .doOnNext(asignacion::setActivo)
+                        .flatMap(activo -> mantenimientos.existeNoResueltoPorActivo(activo.getId()))
+                        .doOnNext(mantenimientoPendiente -> asignacion.registrarDevolucion(
+                                fechaDevolucion, observacionesDevolucion, mantenimientoPendiente))
+                        .thenReturn(asignacion))
+                .flatMap(this::guardarYActualizarConsumo)
+                .flatMap(guardada -> notificaciones.enviarNotificacionDevolucion(guardada).thenReturn(guardada));
+    }
+
+    /** Bloquea el activo hasta el fin de la transacción para que no se asigne dos veces a la vez. */
+    private Mono<Activo> buscarActivoSinAsignar(Long activoId) {
+        return activos.buscarPorIdConBloqueo(activoId)
+                .switchIfEmpty(noEncontrado("Activo no encontrado"))
+                .flatMap(activo -> asignaciones.buscarActivaPorActivoId(activoId)
+                        .flatMap(activa -> Mono.<Activo>error(
+                                new ReglaNegocioException("El activo ya tiene una asignación activa")))
+                        .defaultIfEmpty(activo));
+    }
+
+    private Mono<Usuario> buscarGestor(Long gestorId) {
+        return usuarios.buscarPorId(gestorId)
+                .switchIfEmpty(noEncontrado("Gestor autenticado no encontrado"))
+                .filter(gestor -> gestor.getRol() == Rol.GESTOR || gestor.getRol() == Rol.ADMIN)
+                .switchIfEmpty(Mono.error(() ->
+                        new ReglaNegocioException("Solo GESTOR o ADMIN pueden asignar activos")));
+    }
+
+    private Mono<Void> validarSinMantenimiento(Long activoId) {
+        return mantenimientos.existeNoResueltoPorActivo(activoId)
+                .filter(Boolean::booleanValue)
+                .flatMap(pendiente -> Mono.error(
+                        new ReglaNegocioException("No se puede asignar un activo con mantenimiento pendiente")));
     }
 
     /**
      * El costo de los activos asignados a los empleados de un departamento no puede
      * superar su presupuesto maximo. El consumo se calcula con las asignaciones activas.
      */
-    private void validarPresupuesto(Departamento departamento, Activo activo) {
-        if (departamento == null || departamento.getPresupuestoMaximo() == null
-                || departamento.getPresupuestoMaximo().signum() <= 0) {
-            return;
-        }
-        departamento.validarPresupuestoDisponible(
-                asignaciones.sumarCostoActivasPorDepartamento(departamento.getId()),
-                activo.getCostoAdquisicion());
+    private Mono<Void> validarPresupuesto(Empleado empleado, Activo activo) {
+        return departamentoDe(empleado)
+                .filter(d -> d.getPresupuestoMaximo() != null && d.getPresupuestoMaximo().signum() > 0)
+                .flatMap(departamento -> asignaciones.sumarCostoActivasPorDepartamento(departamento.getId())
+                        .doOnNext(consumo -> departamento.validarPresupuestoDisponible(
+                                consumo, activo.getCostoAdquisicion())))
+                .then();
     }
 
-    private void actualizarConsumo(Departamento departamento) {
-        if (departamento == null || departamento.getId() == null) return;
-        departamento.setValorActualActivos(asignaciones.sumarCostoActivasPorDepartamento(departamento.getId()));
-        departamentos.guardar(departamento);
+    private Mono<Asignacion> guardarYActualizarConsumo(Asignacion asignacion) {
+        return activos.guardar(asignacion.getActivo())
+                .then(Mono.defer(() -> asignaciones.guardar(asignacion)))
+                .flatMap(guardada -> actualizarConsumo(asignacion.getEmpleado()).thenReturn(guardada));
     }
 
-    private Departamento departamentoDe(Empleado empleado) {
-        if (empleado == null || departamentos == null) return null;
-        Long id = empleado.getDepartamentoId() != null ? empleado.getDepartamentoId()
-                : (empleado.getDepartamento() != null ? empleado.getDepartamento().getId() : null);
-        return id == null ? null : departamentos.buscarPorId(id).orElse(null);
+    private Mono<Departamento> actualizarConsumo(Empleado empleado) {
+        return departamentoDe(empleado)
+                .flatMap(departamento -> asignaciones.sumarCostoActivasPorDepartamento(departamento.getId())
+                        .flatMap(consumo -> {
+                            departamento.setValorActualActivos(consumo);
+                            return departamentos.guardar(departamento);
+                        }));
     }
 
-    public List<Asignacion> listarTodas() { return asignaciones.listarTodas(); }
+    private Mono<Departamento> departamentoDe(Empleado empleado) {
+        return empleado == null
+                ? Mono.empty()
+                : Mono.justOrEmpty(empleado.getDepartamentoId()).flatMap(departamentos::buscarPorId);
+    }
 
-    public List<Asignacion> listarPorActivo(Long activoId) {
-        if (activoId == null) throw new DatoInvalidoException("El id del activo es obligatorio");
+    private static <T> Mono<T> noEncontrado(String mensaje) {
+        return Mono.error(() -> new RecursoNoEncontradoException(mensaje));
+    }
+
+    @Override
+    public Flux<Asignacion> listarTodas() {
+        return asignaciones.listarTodas();
+    }
+
+    @Override
+    public Flux<Asignacion> listarPorActivo(Long activoId) {
+        if (activoId == null) return Flux.error(new DatoInvalidoException("El id del activo es obligatorio"));
         return asignaciones.listarPorActivoId(activoId);
     }
 
-    public List<Asignacion> listarPorEmpleado(Long empleadoId) {
-        if (empleadoId == null) throw new DatoInvalidoException("El id del empleado es obligatorio");
+    @Override
+    public Flux<Asignacion> listarPorEmpleado(Long empleadoId) {
+        if (empleadoId == null) return Flux.error(new DatoInvalidoException("El id del empleado es obligatorio"));
         return asignaciones.listarPorEmpleadoId(empleadoId);
     }
 }

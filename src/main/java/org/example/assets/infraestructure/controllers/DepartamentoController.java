@@ -16,6 +16,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 
@@ -35,7 +36,7 @@ public class DepartamentoController {
 
     @PostMapping
     @Operation(summary = "Registrar nuevo departamento", description = "Crea un area organizacional (Requiere ADMIN)")
-    public ResponseEntity<ActionResponse<DepartamentoResponse>> registrar(@Valid @RequestBody DepartamentoRequest request) {
+    public Mono<ResponseEntity<ActionResponse<DepartamentoResponse>>> registrar(@Valid @RequestBody DepartamentoRequest request) {
         Departamento nuevo = Departamento.nuevo(
                 request.getCodigo(),
                 request.getNombre(),
@@ -43,15 +44,14 @@ public class DepartamentoController {
                 request.getPiso(),
                 request.getPresupuestoMaximo()
         );
-        Departamento guardado = departamentoUseCase.registrar(nuevo);
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ActionResponse.ok("Departamento registrado exitosamente", DtoMapper.toDepartamentoResponse(guardado)));
+        return departamentoUseCase.registrar(nuevo)
+                .map(guardado -> ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ActionResponse.ok("Departamento registrado exitosamente", DtoMapper.toDepartamentoResponse(guardado))));
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Actualizar departamento", description = "Actualiza datos de departamento sin modificar el valor acumulado de activos")
-    public ResponseEntity<ActionResponse<DepartamentoResponse>> actualizar(
+    public Mono<ResponseEntity<ActionResponse<DepartamentoResponse>>> actualizar(
             @PathVariable Long id, @Valid @RequestBody DepartamentoRequest request) {
         Departamento cambios = new Departamento();
         cambios.setCodigo(request.getCodigo());
@@ -59,38 +59,40 @@ public class DepartamentoController {
         cambios.setEdificio(request.getEdificio());
         cambios.setPiso(request.getPiso());
         cambios.setPresupuestoMaximo(request.getPresupuestoMaximo());
-        Departamento actualizado = departamentoUseCase.actualizar(id, cambios);
-        return ResponseEntity.ok(ActionResponse.ok("Departamento actualizado exitosamente", DtoMapper.toDepartamentoResponse(actualizado)));
+        return departamentoUseCase.actualizar(id, cambios)
+                .map(actualizado -> ResponseEntity.ok(ActionResponse.ok("Departamento actualizado exitosamente", DtoMapper.toDepartamentoResponse(actualizado))));
     }
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Eliminar departamento", description = "Elimina un departamento sin activos asociados")
-    public ResponseEntity<ActionResponse<Void>> eliminar(@PathVariable Long id) {
-        departamentoUseCase.eliminar(id);
-        return ResponseEntity.ok(ActionResponse.ok("Departamento eliminado exitosamente", null));
+    public Mono<ResponseEntity<ActionResponse<Void>>> eliminar(@PathVariable Long id) {
+        return departamentoUseCase.eliminar(id)
+                .then(Mono.fromSupplier(() -> ResponseEntity.ok(ActionResponse.ok("Departamento eliminado exitosamente", null))));
     }
 
     @GetMapping
     @Operation(summary = "Listar departamentos", description = "EMPLEADO solo recibe su propio departamento")
-    public ResponseEntity<ActionResponse<List<DepartamentoResponse>>> listarTodos() {
-        List<Departamento> departamentos = departamentoUseCase.listarTodos();
-        if (usuarioActual.obtener().getRol() == Rol.EMPLEADO) {
-            Long propio = usuarioActual.departamentoId();
-            departamentos = departamentos.stream().filter(d -> propio.equals(d.getId())).toList();
-        }
-        List<DepartamentoResponse> listado = departamentos.stream()
+    public Mono<ResponseEntity<ActionResponse<List<DepartamentoResponse>>>> listarTodos() {
+        return usuarioActual.obtener()
+                .flatMapMany(usuario -> usuario.getRol() == Rol.EMPLEADO
+                        ? departamentoUseCase.listarTodos()
+                                .filter(d -> UsuarioActualService.departamentoId(usuario).equals(d.getId()))
+                        : departamentoUseCase.listarTodos())
                 .map(DtoMapper::toDepartamentoResponse)
-                .toList();
-        return ResponseEntity.ok(ActionResponse.ok("Departamentos obtenidos exitosamente", listado));
+                .collectList()
+                .map(listado -> ResponseEntity.ok(ActionResponse.ok("Departamentos obtenidos exitosamente", listado)));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Buscar departamento por ID", description = "Obtiene los datos de un departamento")
-    public ResponseEntity<ActionResponse<DepartamentoResponse>> buscarPorId(@PathVariable Long id) {
-        Departamento depto = departamentoUseCase.buscarPorId(id);
-        if (usuarioActual.obtener().getRol() == Rol.EMPLEADO && !id.equals(usuarioActual.departamentoId())) {
-            throw new AccessDeniedException("Solo puede consultar su propio departamento");
-        }
-        return ResponseEntity.ok(ActionResponse.ok("Departamento encontrado", DtoMapper.toDepartamentoResponse(depto)));
+    public Mono<ResponseEntity<ActionResponse<DepartamentoResponse>>> buscarPorId(@PathVariable Long id) {
+        return departamentoUseCase.buscarPorId(id)
+                .flatMap(depto -> usuarioActual.obtener()
+                        .filter(usuario -> usuario.getRol() != Rol.EMPLEADO
+                                || id.equals(UsuarioActualService.departamentoId(usuario)))
+                        .switchIfEmpty(Mono.error(() ->
+                                new AccessDeniedException("Solo puede consultar su propio departamento")))
+                        .map(usuario -> ResponseEntity.ok(ActionResponse.ok("Departamento encontrado",
+                                DtoMapper.toDepartamentoResponse(depto)))));
     }
 }

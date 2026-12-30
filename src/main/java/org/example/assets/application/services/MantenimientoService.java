@@ -4,12 +4,10 @@ import org.example.assets.application.ports.in.MantenimientoUseCase;
 import org.example.assets.application.ports.out.*;
 import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.RecursoNoEncontradoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.*;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
-import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 public class MantenimientoService implements MantenimientoUseCase {
     private final MantenimientoRepositoryPort mantenimientos;
@@ -30,64 +28,93 @@ public class MantenimientoService implements MantenimientoUseCase {
 
     @Override
     @Transactional
-    public Mantenimiento reportar(Long activoId, Long empleadoId, Long usuarioId,
-                                  TipoMantenimiento tipo, String descripcion) {
+    public Mono<Mantenimiento> reportar(Long activoId, Long empleadoId, Long usuarioId,
+                                        TipoMantenimiento tipo, String descripcion) {
         if (activoId == null || empleadoId == null) {
-            throw new DatoInvalidoException("Activo y empleado reportante son obligatorios");
+            return Mono.error(new DatoInvalidoException("Activo y empleado reportante son obligatorios"));
         }
-        Activo activo = activos.buscarPorIdConBloqueo(activoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Activo no encontrado"));
-        Empleado empleado = empleados.buscarPorId(empleadoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Empleado no encontrado"));
-        asignaciones.buscarActivaPorActivoId(activoId).ifPresent(asignacion ->
-                Mantenimiento.validarReportante(empleadoId,
-                        asignacion.getEmpleado() != null ? asignacion.getEmpleado().getId() : -1L));
-        Mantenimiento mantenimiento = Mantenimiento.reportar(activo, empleado, tipo, descripcion);
-        if (usuarioId != null) {
-            mantenimiento.setUsuario(usuarios.buscarPorId(usuarioId)
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Usuario autenticado no encontrado")));
-        }
-        activo.pasarAMantenimiento();
-        activos.guardar(activo);
-        return mantenimientos.guardar(mantenimiento);
+        return activos.buscarPorIdConBloqueo(activoId)
+                .switchIfEmpty(noEncontrado("Activo no encontrado"))
+                .flatMap(activo -> empleados.buscarPorId(empleadoId)
+                        .switchIfEmpty(noEncontrado("Empleado no encontrado"))
+                        .flatMap(empleado -> validarReportante(activoId, empleadoId)
+                                .then(Mono.fromSupplier(() ->
+                                        Mantenimiento.reportar(activo, empleado, tipo, descripcion)))))
+                .flatMap(mantenimiento -> asociarUsuario(mantenimiento, usuarioId))
+                .flatMap(mantenimiento -> {
+                    mantenimiento.getActivo().pasarAMantenimiento();
+                    return activos.guardar(mantenimiento.getActivo())
+                            .then(Mono.defer(() -> mantenimientos.guardar(mantenimiento)));
+                });
+    }
+
+    private Mono<Void> validarReportante(Long activoId, Long empleadoId) {
+        return asignaciones.buscarActivaPorActivoId(activoId)
+                .doOnNext(asignacion -> Mantenimiento.validarReportante(empleadoId,
+                        asignacion.getEmpleado() != null ? asignacion.getEmpleado().getId() : -1L))
+                .then();
+    }
+
+    private Mono<Mantenimiento> asociarUsuario(Mantenimiento mantenimiento, Long usuarioId) {
+        if (usuarioId == null) return Mono.just(mantenimiento);
+        return buscarUsuario(usuarioId)
+                .doOnNext(mantenimiento::setUsuario)
+                .thenReturn(mantenimiento);
     }
 
     @Override
     @Transactional
-    public Mantenimiento actualizarEstado(Long id, EstadoMantenimiento nuevoEstado, Long usuarioId) {
-        if (nuevoEstado == null) throw new DatoInvalidoException("El nuevo estado es obligatorio");
-        Mantenimiento mantenimiento = mantenimientos.buscarPorId(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Mantenimiento no encontrado"));
-        Usuario gestor = usuarios.buscarPorId(usuarioId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Usuario autenticado no encontrado"));
-        mantenimiento.cambiarEstado(nuevoEstado, gestor);
-        Mantenimiento actualizado = mantenimientos.guardar(mantenimiento);
-        if (nuevoEstado == EstadoMantenimiento.RESUELTO
-                && !mantenimientos.existeNoResueltoPorActivo(mantenimiento.getActivo().getId())) {
-            Activo activo = activos.buscarPorIdConBloqueo(mantenimiento.getActivo().getId())
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Activo no encontrado"));
-            if (activo.getEstado() != EstadoActivo.DE_BAJA) {
-                boolean asignado = asignaciones.buscarActivaPorActivoId(activo.getId()).isPresent();
-                if (asignado) activo.setEstado(EstadoActivo.ASIGNADO);
-                else activo.liberarDeAsignacion();
-                activos.guardar(activo);
-            }
-        }
-        return actualizado;
+    public Mono<Mantenimiento> actualizarEstado(Long id, EstadoMantenimiento nuevoEstado, Long usuarioId) {
+        if (nuevoEstado == null) return Mono.error(new DatoInvalidoException("El nuevo estado es obligatorio"));
+        return buscarPorId(id)
+                .flatMap(mantenimiento -> buscarUsuario(usuarioId)
+                        .doOnNext(gestor -> mantenimiento.cambiarEstado(nuevoEstado, gestor))
+                        .then(Mono.defer(() -> mantenimientos.guardar(mantenimiento))))
+                .flatMap(actualizado -> nuevoEstado == EstadoMantenimiento.RESUELTO
+                        ? habilitarActivo(actualizado)
+                        : Mono.just(actualizado));
+    }
+
+    /** Al resolver el último mantenimiento pendiente, el activo vuelve a ASIGNADO o DISPONIBLE. */
+    private Mono<Mantenimiento> habilitarActivo(Mantenimiento mantenimiento) {
+        Long activoId = mantenimiento.getActivo().getId();
+        return mantenimientos.existeNoResueltoPorActivo(activoId)
+                .filter(pendiente -> !pendiente)
+                .flatMap(sinPendientes -> activos.buscarPorIdConBloqueo(activoId)
+                        .switchIfEmpty(noEncontrado("Activo no encontrado")))
+                .filter(activo -> activo.getEstado() != EstadoActivo.DE_BAJA)
+                .flatMap(activo -> asignaciones.buscarActivaPorActivoId(activoId).hasElement()
+                        .flatMap(asignado -> {
+                            if (asignado) activo.setEstado(EstadoActivo.ASIGNADO);
+                            else activo.liberarDeAsignacion();
+                            return activos.guardar(activo);
+                        }))
+                .thenReturn(mantenimiento);
+    }
+
+    private Mono<Usuario> buscarUsuario(Long usuarioId) {
+        return usuarios.buscarPorId(usuarioId)
+                .switchIfEmpty(noEncontrado("Usuario autenticado no encontrado"));
+    }
+
+    private static <T> Mono<T> noEncontrado(String mensaje) {
+        return Mono.error(() -> new RecursoNoEncontradoException(mensaje));
     }
 
     @Override
-    public Mantenimiento buscarPorId(Long id) {
+    public Mono<Mantenimiento> buscarPorId(Long id) {
         return mantenimientos.buscarPorId(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Mantenimiento no encontrado"));
+                .switchIfEmpty(noEncontrado("Mantenimiento no encontrado"));
     }
 
     @Override
-    public List<Mantenimiento> listarTodos() { return mantenimientos.listarTodos(); }
+    public Flux<Mantenimiento> listarTodos() {
+        return mantenimientos.listarTodos();
+    }
 
     @Override
-    public List<Mantenimiento> listarPorEmpleado(Long empleadoId) {
-        if (empleadoId == null) throw new DatoInvalidoException("El id del empleado es obligatorio");
+    public Flux<Mantenimiento> listarPorEmpleado(Long empleadoId) {
+        if (empleadoId == null) return Flux.error(new DatoInvalidoException("El id del empleado es obligatorio"));
         return mantenimientos.listarPorEmpleado(empleadoId);
     }
 }

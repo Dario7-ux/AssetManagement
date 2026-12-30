@@ -3,7 +3,6 @@ package org.example.assets.infraestructure.controllers;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.example.assets.application.ports.in.EmpleadoUseCase;
-import org.example.assets.domain.models.Empleado;
 import org.example.assets.infraestructure.controllers.dtos.ActionResponse;
 import org.example.assets.infraestructure.controllers.dtos.EmpleadoRequest;
 import org.example.assets.infraestructure.controllers.dtos.EmpleadoResponse;
@@ -13,6 +12,7 @@ import org.example.assets.infraestructure.mappers.EmpleadoMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 
@@ -27,42 +27,46 @@ public class EmpleadoController {
     }
 
     @PostMapping
-    public ResponseEntity<ActionResponse<EmpleadoResponse>> crear(@Valid @RequestBody EmpleadoRequest request) {
-        Empleado guardado = empleados.registrar(EmpleadoMapper.toDomain(request));
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ActionResponse.ok("Empleado creado", DtoMapper.toEmpleadoResponse(guardado)));
+    public Mono<ResponseEntity<ActionResponse<EmpleadoResponse>>> crear(@Valid @RequestBody EmpleadoRequest request) {
+        return empleados.registrar(EmpleadoMapper.toDomain(request))
+                .map(guardado -> ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ActionResponse.ok("Empleado creado", DtoMapper.toEmpleadoResponse(guardado))));
     }
 
     @GetMapping
-    public ResponseEntity<ActionResponse<List<EmpleadoResponse>>> listar() {
-        return ResponseEntity.ok(ActionResponse.ok("Empleados obtenidos",
-                empleados.listarActivos().stream().map(DtoMapper::toEmpleadoResponse).toList()));
+    public Mono<ResponseEntity<ActionResponse<List<EmpleadoResponse>>>> listar() {
+        return empleados.listarActivos()
+                .map(DtoMapper::toEmpleadoResponse)
+                .collectList()
+                .map(listado -> ResponseEntity.ok(ActionResponse.ok("Empleados obtenidos", listado)));
     }
 
     @GetMapping("/directorio")
-    public ResponseEntity<ActionResponse<List<EmpleadoSeleccionResponse>>> directorio() {
-        List<EmpleadoSeleccionResponse> listado = empleados.listarActivos().stream()
+    public Mono<ResponseEntity<ActionResponse<List<EmpleadoSeleccionResponse>>>> directorio() {
+        return empleados.listarActivos()
                 .map(DtoMapper::toEmpleadoSeleccionResponse)
-                .toList();
-        return ResponseEntity.ok(ActionResponse.ok("Directorio de empleados obtenido", listado));
+                .collectList()
+                .map(listado -> ResponseEntity.ok(ActionResponse.ok("Directorio de empleados obtenido", listado)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ActionResponse<EmpleadoResponse>> buscar(@PathVariable Long id) {
-        return ResponseEntity.ok(ActionResponse.ok("Empleado encontrado",
-                DtoMapper.toEmpleadoResponse(empleados.buscarPorId(id))));
+    public Mono<ResponseEntity<ActionResponse<EmpleadoResponse>>> buscar(@PathVariable Long id) {
+        return empleados.buscarPorId(id)
+                .map(empleado -> ResponseEntity.ok(ActionResponse.ok("Empleado encontrado",
+                        DtoMapper.toEmpleadoResponse(empleado))));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ActionResponse<EmpleadoResponse>> actualizar(
+    public Mono<ResponseEntity<ActionResponse<EmpleadoResponse>>> actualizar(
             @PathVariable Long id, @Valid @RequestBody EmpleadoRequest request) {
-        return ResponseEntity.ok(ActionResponse.ok("Empleado actualizado",
-                DtoMapper.toEmpleadoResponse(empleados.actualizar(id, EmpleadoMapper.toDomain(request)))));
+        return empleados.actualizar(id, EmpleadoMapper.toDomain(request))
+                .map(actualizado -> ResponseEntity.ok(ActionResponse.ok("Empleado actualizado",
+                        DtoMapper.toEmpleadoResponse(actualizado))));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ActionResponse<Void>> eliminar(@PathVariable Long id) {
-        empleados.eliminar(id);
-        return ResponseEntity.ok(ActionResponse.ok("Empleado eliminado", null));
+    public Mono<ResponseEntity<ActionResponse<Void>>> eliminar(@PathVariable Long id) {
+        return empleados.eliminar(id)
+                .then(Mono.fromSupplier(() -> ResponseEntity.ok(ActionResponse.ok("Empleado eliminado", null))));
     }
 }

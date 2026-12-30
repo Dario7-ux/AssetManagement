@@ -1,14 +1,17 @@
 package org.example.assets.infraestructure.entities;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.relational.core.mapping.InsertOnlyProperty;
+import org.springframework.data.relational.core.mapping.Table;
 import lombok.*;
 import org.example.assets.domain.models.EstadoMantenimiento;
 import org.example.assets.domain.models.TipoMantenimiento;
 
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "mantenimientos")
+@Table("mantenimientos")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -16,41 +19,28 @@ import java.time.LocalDateTime;
 @Builder
 public class MantenimientoEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "activo_id", nullable = false)
-    private ActivoEntity activo;
+    private Long activoId;
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "empleado_id", nullable = false)
-    private EmpleadoEntity empleado;
+    private Long empleadoId;
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "usuario_id")
-    private UsuarioEntity usuario;
+    private Long usuarioId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
     private TipoMantenimiento tipo;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
     private String descripcion;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
     private EstadoMantenimiento estado;
 
-    @Column(name = "fecha_reporte", nullable = false)
     private LocalDateTime fechaReporte;
 
-    @Column(name = "fecha_resolucion")
     private LocalDateTime fechaResolucion;
 
-    @Column(name = "creado", updatable = false)
+    @CreatedDate
+    @InsertOnlyProperty
     private LocalDateTime creado;
 
-    @Column(name = "modificado")
+    @LastModifiedDate
     private LocalDateTime modificado;
 }

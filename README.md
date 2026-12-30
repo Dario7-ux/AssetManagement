@@ -1,6 +1,6 @@
 # AssetManagement
 
-Sistema empresarial de gestión del inventario y ciclo de vida de activos fijos y tecnológicos, construido con Java 25, Spring Boot 4, Spring Security/JWT, PostgreSQL y Arquitectura Hexagonal.
+Sistema empresarial de gestión del inventario y ciclo de vida de activos fijos y tecnológicos, construido con Java 25, Spring Boot 4 (WebFlux y R2DBC), Spring Security/JWT, PostgreSQL y Arquitectura Hexagonal.
 
 ## Funcionalidades
 
@@ -24,14 +24,26 @@ src/main/java/org/example/assets/
 ├── application/services# Casos de uso
 └── infraestructure
     ├── controllers     # API REST y DTO
-    ├── entities        # Entidades JPA
-    ├── repository      # Spring Data JPA y adaptadores
+    ├── entities        # Entidades R2DBC (tablas)
+    ├── repository      # Repositorios ReactiveCrudRepository
     ├── mappers         # Conversión dominio-entidad-dto
-    ├── securite        # JWT, filtros e interceptores
-    ├── adapters        # Tipo de cambio y notificaciones
+    ├── securite        # JWT y filtros reactivos
+    ├── adapters        # Implementan los puertos de salida
     ├── aspects         # Logging con AspectJ
     └── config          # Configuración de Spring y datos iniciales
 ```
+
+### Programación reactiva
+
+Todo el recorrido usa Mono (cero o un resultado) y Flux (varios resultados), sin bloquear hilos:
+
+```text
+Controller → puerto in → Service → puerto out → Adapter → ReactiveCrudRepository → PostgreSQL (R2DBC)
+```
+
+- El dominio no depende de Reactor ni de Spring: solo contiene las reglas.
+- R2DBC no carga relaciones; los adapters buscan los registros relacionados por sus ids.
+- `@Transactional` funciona sobre los `Mono`: si una operación falla, se revierte completa.
 
 ## Modelo de dominio
 
@@ -156,7 +168,9 @@ Al resolver el último mantenimiento pendiente, el activo vuelve a `DISPONIBLE` 
 
 ## Base de datos
 
-La base configurada por defecto es `asset_management_db` y el script oficial es [`database.sql`](./database.sql).
+La base configurada por defecto es `asset_management_db` y el script oficial es [`database.sql`](./database.sql), que **borra las tablas** y carga datos de prueba.
+
+Al arrancar, la aplicación ejecuta `schema.sql`, que solo crea las tablas que falten y no borra datos.
 
 Tablas principales: `usuarios`, `empleados`, `departamentos`, `categorias`, `activos`, `asignaciones` y `mantenimientos`.
 
@@ -171,7 +185,9 @@ Requisitos:
 Variables principales:
 
 ```text
-SPRING_DATASOURCE_URL
+DB_HOST
+DB_PORT
+DB_NAME
 SPRING_DATASOURCE_USERNAME
 SPRING_DATASOURCE_PASSWORD
 JWT_SECRET
@@ -187,11 +203,13 @@ Ejemplo para PostgreSQL:
 
 ```yaml
 spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/asset_management_db
+  r2dbc:
+    url: r2dbc:postgresql://localhost:5432/asset_management_db
     username: postgres
     password: admin
 ```
+
+Si PostgreSQL usa otro puerto (por ejemplo 5433), defina `DB_PORT` antes de ejecutar: `$env:DB_PORT="5433"` en PowerShell.
 
 Ejecutar en Windows:
 
