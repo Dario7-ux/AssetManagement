@@ -13,12 +13,66 @@ Las reglas están en las clases del dominio (`domain/models`). El recorrido de u
 
 | Excepción | Cuándo se usa | HTTP |
 |---|---|:---:|
-| `DatoInvalidoException` | Falta un dato o no es válido. | 400 |
-| `ReglaNegocioException` | La operación rompe una regla. | 400 |
+| `DatoInvalidoException` y sus hijas | Falta un dato o no es válido. | 400 |
+| `ReglaNegocioException` y sus hijas, una por regla | La operación rompe una regla. | 400 |
 | `ActivoNoDisponibleException` | El activo no está disponible para asignarse. | 400 |
-| `RecursoNoEncontradoException`, `CategoriaNoEncontradaException` | El registro no existe. | 404 |
+| `RecursoNoEncontradoException` y sus hijas, una por modelo: `ActivoNoEncontradoException`, `AsignacionNoEncontradaException`, `CategoriaNoEncontradaException`, `DepartamentoNoEncontradoException`, `EmpleadoNoEncontradoException`, `MantenimientoNoEncontradoException` y `UsuarioNoEncontradoException` | El registro no existe. | 404 |
 
 El dominio no usa Mono ni Flux. Los servicios llaman a la regla dentro del flujo reactivo y, si falla, el `Mono` termina en error y no se guarda nada.
+
+### Una excepción por cada regla
+
+Están en `domain/exception/reglas` (`ActivoNoDisponibleException` está en `domain/exception`). Heredan de `ReglaNegocioException` o de `DatoInvalidoException`, por eso `GlobalExceptionHandler` las atrapa sin un método para cada una. El nombre de la excepción aparece en el log.
+
+| Modelo | Excepción | Regla |
+|---|---|---|
+| Activo | `CostoInvalidoException` | El costo del activo debe ser mayor a cero. |
+| Activo | `FechaCompraInvalidaException` | La compra no puede ser futura ni posterior a la entrega del activo. |
+| Activo | `GarantiaInvalidaException` | La garantía debe terminar después de la compra. |
+| Activo | `ActivoNoDisponibleException` | Solo se asigna un activo en estado `DISPONIBLE`. |
+| Activo | `ActivoNoEstaEnMantenimientoException` | Solo un activo en mantenimiento puede retomar su asignación. |
+| Activo | `ReactivacionNoPermitidaException` | Un activo dado de baja no puede reactivarse. |
+| Activo | `ActivoDadoDeBajaException` | Un activo dado de baja no puede ir a mantenimiento. |
+| Activo | `AsignacionRequeridaException` | Un activo solo queda asignado por medio de una asignación. |
+| Activo | `ActivoConAsignacionActivaException` | Con una asignación activa, el activo no puede liberarse ni darse de baja. |
+| Activo | `ActivoConMantenimientoPendienteException` | Con un mantenimiento pendiente, el activo no puede habilitarse. |
+| Activo | `BajaConReportePendienteException` | Con un reporte pendiente, el activo no puede darse de baja. |
+| Activo | `ActivoConHistorialException` | Un activo con historial no se elimina. |
+| Asignación | `EmpleadoInactivoException` | Solo se asigna a un empleado activo. |
+| Asignación | `GestorInactivoException` | Quien asigna debe tener la cuenta activa. |
+| Asignación | `PrestamoSinFechaLimiteException` | Un préstamo necesita fecha límite. |
+| Asignación | `FechaLimiteSinPrestamoException` | Solo los préstamos tienen fecha límite. |
+| Asignación | `FechaAsignacionInvalidaException` | La asignación no puede ser futura ni anterior a la compra. |
+| Asignación | `FechaLimiteInvalidaException` | La fecha límite no puede ser anterior a la asignación ni haber pasado. |
+| Asignación | `FechaDevolucionInvalidaException` | La devolución va entre la fecha de asignación y hoy. |
+| Asignación | `AsignacionFinalizadaException` | Una asignación devuelta no se devuelve otra vez. |
+| Asignación | `ActivoYaAsignadoException` | Un activo solo tiene una asignación activa. |
+| Asignación | `RolNoPuedeAsignarException` | Solo ADMIN o GESTOR pueden asignar activos. |
+| Asignación | `AsignacionConMantenimientoPendienteException` | No se asigna un activo con mantenimiento pendiente. |
+| Departamento | `PresupuestoInsuficienteException` | El costo del activo no puede superar el presupuesto disponible. |
+| Departamento | `PresupuestoMenorAlConsumoException` | El presupuesto no puede bajar de lo ya invertido en activos. |
+| Departamento | `DepartamentoConEmpleadosException` | Un departamento con empleados no se elimina. |
+| Categoría | `VidaUtilInvalidaException` | La vida útil va de 1 a 50 años. |
+| Categoría | `TasaDepreciacionInvalidaException` | La tasa debe ser mayor a 0 % y no pasar de 100 %. |
+| Categoría | `StockMinimoInvalidoException` | El stock mínimo no puede ser negativo. |
+| Categoría | `CategoriaConActivosException` | Una categoría con activos no se elimina. |
+| Empleado | `CedulaInvalidaException` | La cédula debe ser ecuatoriana y válida. |
+| Empleado | `EmpleadoConActivosAsignadosException` | Un empleado con activos asignados no puede desactivarse. |
+| Empleado | `CambioDepartamentoNoPermitidoException` | Un empleado con activos asignados no cambia de departamento. |
+| Empleado | `EmpleadoConCuentaException` | Un empleado con cuenta de usuario no se elimina. |
+| Empleado | `EmpleadoConHistorialException` | Un empleado con historial no se elimina. |
+| Usuario | `ContrasenaInvalidaException` | La contraseña tiene entre 6 y 72 caracteres. |
+| Usuario | `CuentaSinEmpleadoException` | Una cuenta con rol EMPLEADO debe estar vinculada a un empleado. |
+| Usuario | `UltimoAdministradorException` | Siempre debe quedar un administrador activo. |
+| Usuario | `UsuarioConHistorialException` | Un usuario con historial no se elimina. |
+| Usuario | `VinculoConEmpleadoInactivoException` | Una cuenta no se vincula a un empleado desactivado. |
+| Usuario | `EmpleadoYaTieneCuentaException` | Cada empleado tiene una sola cuenta. |
+| Mantenimiento | `ReportanteInactivoException` | Solo un empleado activo puede reportar. |
+| Mantenimiento | `MantenimientoResueltoException` | Un mantenimiento resuelto no se reabre. |
+| Mantenimiento | `CambioEstadoInvalidoException` | El mantenimiento avanza ABIERTO, EN_PROCESO, RESUELTO, sin saltos. |
+| Mantenimiento | `ReportanteNoAutorizadoException` | Solo reporta el empleado que tiene el activo. |
+| Mantenimiento | `ActivoConReporteAbiertoException` | Un activo solo tiene un reporte sin resolver a la vez. |
+| Varios modelos | `DatoDuplicadoException` | Los códigos, nombres, series, cédulas, usuarios y correos no se repiten. |
 
 ## 2. Reglas iniciales
 
@@ -43,6 +97,8 @@ Son las cuatro reglas clave de `especificaciones_de_la_arquitectura_assetmanagem
 | 29/12/2026 | El costo se convertía a dólares, pero quedaba con la moneda original. Al editar no se convertía. | Costo y moneda se guardan siempre en USD, al registrar y al editar. | `6f48842` |
 | 29/12/2026 | El backend era bloqueante (JPA y Spring MVC). | Todo el recorrido usa Mono y Flux (R2DBC y WebFlux). Las reglas no cambiaron. | `11645c7` |
 | 29/12/2026 | Una cuenta desactivada recibía "Error interno del servidor". | Recibe "Tu cuenta está desactivada". | `695e0f0` |
+| 30/12/2026 | Se aceptaban fechas imposibles, reportes repetidos y dos asignaciones a la vez que pasaban el presupuesto. | Cada caso se rechaza con un mensaje claro. | Sin commit |
+| 30/12/2026 | Cambiar el propio username cerraba el acceso, y un empleado desactivado podía entrar. | El token usa el id de la cuenta, y desactivar al empleado también cierra su acceso. | Sin commit |
 
 ## 4. Reglas actuales por entidad
 
@@ -51,6 +107,7 @@ Son las cuatro reglas clave de `especificaciones_de_la_arquitectura_assetmanagem
 | Regla | Dónde está |
 |---|---|
 | El costo debe ser mayor a cero. | `Activo.nuevo` |
+| La fecha de compra no puede ser futura ni, si está asignado, posterior a la entrega. | `Activo.nuevo`, `Asignacion.validarFechaDeCompra` |
 | El fin de garantía debe ser posterior a la compra. La garantía es opcional. | `Activo.nuevo` |
 | Solo se asigna si está `DISPONIBLE`. | `validarDisponibleParaAsignacion` |
 | Dado de baja, no puede reactivarse. | `liberarDeAsignacion` |
@@ -59,6 +116,9 @@ Son las cuatro reglas clave de `especificaciones_de_la_arquitectura_assetmanagem
 | Solo pasa a `ASIGNADO` por medio de una asignación. | `ActivoService` |
 | Con una asignación activa, no puede liberarse ni darse de baja. | `ActivoService` |
 | Con un mantenimiento pendiente, no puede habilitarse. | `ActivoService` |
+| Con un reporte pendiente, no puede darse de baja. | `ActivoService` |
+| Al terminar el mantenimiento, vuelve a quien lo tenía asignado. | `retomarAsignacion` |
+| Si está asignado y sube su costo, se revisa otra vez el presupuesto. | `ActivoService` |
 | Con historial de asignaciones o mantenimientos, no se elimina. | `ActivoService` |
 
 ### Asignación
@@ -68,6 +128,10 @@ Son las cuatro reglas clave de `especificaciones_de_la_arquitectura_assetmanagem
 | El empleado y el gestor deben estar activos. | `Asignacion.nueva` |
 | Un préstamo necesita fecha límite, y solo los préstamos la tienen. | `Asignacion.nueva` |
 | La fecha límite no puede ser anterior a la asignación. | `Asignacion.nueva` |
+| La fecha límite de un préstamo nuevo no puede haber pasado. | `Asignacion.nueva` |
+| La asignación no puede ser futura ni anterior a la compra. | `Asignacion.nueva` |
+| La devolución va entre la asignación y hoy. | `registrarDevolucion` |
+| Si el equipo estaba en mantenimiento, sigue en mantenimiento al devolverlo. | `registrarDevolucion` |
 | Una asignación devuelta no se devuelve otra vez. | `registrarDevolucion` |
 | Un activo solo tiene una asignación activa. | `AsignacionService` |
 | Solo `ADMIN` o `GESTOR` pueden asignar. | `AsignacionService` |
@@ -93,6 +157,7 @@ Asignar y devolver son transacciones: si un paso falla, no se guarda ninguno.
 | La cédula debe ser ecuatoriana y válida: 10 dígitos, provincia 01 a 24 (o 30), tercer dígito menor a 6 y dígito verificador correcto. | `validarCedula` |
 | Con activos asignados, no puede desactivarse ni cambiar de departamento. | `validarCambios` |
 | Con cuenta de usuario o historial, no se elimina. | `validarEliminacion` |
+| El empleado del último administrador no puede desactivarse. | `validarDesactivacion` |
 | La cédula es única. | `EmpleadoService` |
 
 ### Categoría
@@ -100,7 +165,7 @@ Asignar y devolver son transacciones: si un paso falla, no se guarda ninguno.
 | Regla | Dónde está |
 |---|---|
 | La vida útil va de 1 a 50 años. | `validarVidaUtil` |
-| La tasa de depreciación no puede ser negativa ni pasar del 100 %. | `validarTasaDepreciacion` |
+| La tasa de depreciación debe ser mayor a 0 % y no pasar del 100 %. | `validarTasaDepreciacion` |
 | El stock mínimo no puede ser negativo. | `validarStockMinimo` |
 | Con activos asociados, no se elimina. | `validarEliminacion` |
 | El código y el nombre son únicos. | `CategoriaService` |
@@ -109,11 +174,12 @@ Asignar y devolver son transacciones: si un paso falla, no se guarda ninguno.
 
 | Regla | Dónde está |
 |---|---|
-| La contraseña tiene al menos 6 caracteres. | `validarContrasena` |
+| La contraseña tiene entre 6 y 72 caracteres. | `validarContrasena` |
 | Una cuenta `EMPLEADO` debe estar vinculada a un empleado. | `validarRolEmpleado` |
 | El último administrador activo no puede desactivarse ni cambiar de rol. | `validarCambioDeRolOEstado` |
 | No se elimina al último administrador activo ni a un usuario con historial. | `validarEliminacion` |
-| El username y el email son únicos, y cada empleado tiene una sola cuenta. | `UsuarioService` |
+| El username y el email son únicos sin distinguir mayúsculas, y cada empleado tiene una sola cuenta. | `UsuarioService` |
+| Si el empleado vinculado está desactivado, la cuenta no puede entrar. | `UsuarioDetailsService` |
 
 ### Mantenimiento
 
@@ -121,6 +187,7 @@ Asignar y devolver son transacciones: si un paso falla, no se guarda ninguno.
 |---|---|
 | Solo un empleado activo puede reportar. | `Mantenimiento.reportar` |
 | No se reporta un activo dado de baja. | `Mantenimiento.reportar` |
+| Un activo solo tiene un reporte sin resolver a la vez. | `validarSinReporteAbierto` |
 | Si el activo está asignado, el reporte debe ser del empleado que lo tiene. | `validarReportante` |
 | El estado avanza `ABIERTO` → `EN_PROCESO` → `RESUELTO`, sin saltos ni retrocesos. | `cambiarEstado` |
 | Al resolver el último pendiente, el activo vuelve a `ASIGNADO` o `DISPONIBLE`. | `MantenimientoService` |
@@ -141,6 +208,15 @@ Asignar y devolver son transacciones: si un paso falla, no se guarda ninguno.
 | 2025 | 4 000 USD | 16 000 USD |
 | 2026 | 4 000 USD | 12 000 USD |
 
+**Tasas de referencia.** Son los máximos deducibles en Ecuador según el Reglamento a la Ley de Régimen Tributario Interno, art. 28, numeral 6 ([texto](https://derechoecuador.com/depreciaciones-de-activos-fijos/)):
+
+| Tipo de bien | Máximo anual | Vida útil |
+|---|:---:|:---:|
+| Equipos de cómputo y software | 33 % | 3 años |
+| Vehículos y equipos de transporte | 20 % | 5 años |
+| Instalaciones, maquinarias, equipos y muebles | 10 % | 10 años |
+| Inmuebles, excepto terrenos | 5 % | 20 años |
+
 ## 5. Quién puede hacer qué
 
 | Acción | ADMIN | GESTOR | EMPLEADO |
@@ -148,9 +224,10 @@ Asignar y devolver son transacciones: si un paso falla, no se guarda ninguno.
 | Administrar usuarios y empleados | Sí | No | No |
 | Crear, editar o eliminar departamentos y categorías | Sí | No | No |
 | Administrar activos y asignaciones | Sí | Sí | No |
-| Reportar mantenimiento | Sí | Sí | Solo de sus activos |
+| Reportar mantenimiento | No | No | Solo de sus activos |
 | Cambiar el estado de un mantenimiento | Sí | Sí | No |
 | Ver activos, asignaciones y mantenimientos | Todos | Todos | Solo los suyos |
+| Ver departamentos y categorías | Sí | Sí | No |
 
 ## 6. Lo que falta
 
@@ -158,7 +235,6 @@ Asignar y devolver son transacciones: si un paso falla, no se guarda ninguno.
 - **Constancia de mantenimiento:** la regla inicial 4 la pide y todavía no se genera.
 - **Garantía vencida:** el aviso está programado, pero nada lo ejecuta.
 - **Stock mínimo:** se guarda, pero no avisa cuando quedan pocos activos disponibles.
-- **Costo de un activo ya asignado:** si se edita, no se vuelve a revisar el presupuesto. Lo consumido se actualiza en la siguiente asignación o devolución del departamento.
 
 ## 7. Cómo comprobarlas
 
@@ -170,6 +246,7 @@ Asignar y devolver son transacciones: si un paso falla, no se guarda ninguno.
 |---|---|
 | `ReglasNegocioDomainTest` | Categoría, departamento, empleado, usuario y mantenimiento |
 | `ActivoDomainTest` | Activo |
+| `ExcepcionPorReglaTest` | Que cada regla lance su propia excepción |
 | `DepreciacionDomainTest` | Depreciación |
 | `AsignacionServiceTest` | Asignación, devolución y presupuesto |
 | `ServiciosReactivosTest` | Conversión a dólares y flujos con Mono y Flux |

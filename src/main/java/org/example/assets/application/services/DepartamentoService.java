@@ -1,11 +1,11 @@
 package org.example.assets.application.services;
 
+import org.example.assets.domain.exception.DepartamentoNoEncontradoException;
 import org.example.assets.application.ports.in.DepartamentoUseCase;
 import org.example.assets.application.ports.out.DepartamentoRepositoryPort;
 import org.example.assets.application.ports.out.EmpleadoOut;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.RecursoNoEncontradoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.DatoDuplicadoException;
 import org.example.assets.domain.models.Departamento;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -35,8 +35,11 @@ public class DepartamentoService implements DepartamentoUseCase {
     }
 
     @Override
+    @Transactional
     public Mono<Departamento> actualizar(Long id, Departamento departamento) {
-        return buscarPorId(id).flatMap(anterior -> {
+        return departamentoRepositoryPort.buscarPorIdConBloqueo(id)
+                .switchIfEmpty(noEncontrado(id))
+                .flatMap(anterior -> {
             validar(departamento);
             return validarUnicos(departamento, id,
                     "El código del departamento ya está en uso",
@@ -60,6 +63,8 @@ public class DepartamentoService implements DepartamentoUseCase {
     private void validar(Departamento departamento) {
         if (departamento == null) throw new DatoInvalidoException("El departamento es obligatorio");
         departamento.validar();
+        departamento.setCodigo(departamento.getCodigo().trim());
+        departamento.setNombre(departamento.getNombre().trim());
     }
 
     private Mono<Void> validarUnicos(Departamento departamento, Long id, String codigoRepetido, String nombreRepetido) {
@@ -72,7 +77,7 @@ public class DepartamentoService implements DepartamentoUseCase {
 
     private Mono<Void> rechazarSiEsOtro(Mono<Departamento> busqueda, Long id, String mensaje) {
         return busqueda.filter(d -> !d.getId().equals(id))
-                .flatMap(d -> Mono.error(new ReglaNegocioException(mensaje)));
+                .flatMap(d -> Mono.error(new DatoDuplicadoException(mensaje)));
     }
 
     @Override
@@ -90,8 +95,11 @@ public class DepartamentoService implements DepartamentoUseCase {
             return Mono.error(new DatoInvalidoException("El id del departamento es obligatorio"));
         }
         return departamentoRepositoryPort.buscarPorId(id)
-                .switchIfEmpty(Mono.error(() ->
-                        new RecursoNoEncontradoException("Departamento con id " + id + " no encontrado")));
+                .switchIfEmpty(noEncontrado(id));
+    }
+
+    private static Mono<Departamento> noEncontrado(Long id) {
+        return Mono.error(() -> new DepartamentoNoEncontradoException("Departamento con id " + id + " no encontrado"));
     }
 
     @Override

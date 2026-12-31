@@ -65,7 +65,7 @@ class AsignacionServiceTest {
         when(mantenimientos.existeNoResueltoPorActivo(1L)).thenReturn(Mono.just(false));
         when(activos.guardar(any())).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
         when(asignaciones.guardar(any())).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
-        when(departamentos.buscarPorId(5L)).thenReturn(Mono.just(departamento));
+        when(departamentos.buscarPorIdConBloqueo(5L)).thenReturn(Mono.just(departamento));
         when(asignaciones.sumarCostoActivasPorDepartamento(5L)).thenReturn(Mono.just(BigDecimal.ZERO));
     }
 

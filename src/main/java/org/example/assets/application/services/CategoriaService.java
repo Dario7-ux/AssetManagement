@@ -5,7 +5,7 @@ import org.example.assets.application.ports.out.ActivoRepositoryPort;
 import org.example.assets.application.ports.out.CategoriaRepositoryPort;
 import org.example.assets.domain.exception.CategoriaNoEncontradaException;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.DatoDuplicadoException;
 import org.example.assets.domain.models.Categoria;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -43,6 +43,8 @@ public class CategoriaService implements CategoriaUseCase {
     private void validar(Categoria categoria) {
         if (categoria == null) throw new DatoInvalidoException("La categoría es obligatoria");
         categoria.validar();
+        categoria.setCodigo(categoria.getCodigo().trim());
+        categoria.setNombre(categoria.getNombre().trim());
     }
 
     private Mono<Void> validarUnicos(Categoria categoria, Long id) {
@@ -54,7 +56,7 @@ public class CategoriaService implements CategoriaUseCase {
 
     private Mono<Void> rechazarSiEsOtra(Mono<Categoria> busqueda, Long id, String mensaje) {
         return busqueda.filter(c -> !c.getId().equals(id))
-                .flatMap(c -> Mono.error(new ReglaNegocioException(mensaje)));
+                .flatMap(c -> Mono.error(new DatoDuplicadoException(mensaje)));
     }
 
     @Override

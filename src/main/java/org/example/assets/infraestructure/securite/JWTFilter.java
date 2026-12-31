@@ -1,5 +1,6 @@
 package org.example.assets.infraestructure.securite;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -42,12 +43,20 @@ public class JWTFilter implements WebFilter {
     private Mono<Authentication> autenticar(ServerWebExchange exchange) {
         return Mono.justOrEmpty(exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION))
                 .filter(header -> header.startsWith(PREFIJO))
-                .mapNotNull(header -> jwtService.leer(header.substring(PREFIJO.length())).getSubject())
+                .mapNotNull(header -> jwtService.leer(header.substring(PREFIJO.length())))
                 .onErrorResume(ex -> ex instanceof JwtException || ex instanceof IllegalArgumentException,
                         ex -> Mono.empty())
-                .flatMap(usuarioDetailsService::findByUsername)
+                .flatMap(this::buscarCuenta)
                 .filter(UserDetails::isEnabled)
                 .map(usuario -> new UsernamePasswordAuthenticationToken(
                         usuario.getUsername(), null, usuario.getAuthorities()));
+    }
+
+    /** Busca por id, que no cambia al editar el username. Los tokens anteriores solo traen el username. */
+    private Mono<UserDetails> buscarCuenta(Claims datos) {
+        if (datos.get(JWTService.CLAIM_USUARIO_ID) instanceof Number id) {
+            return usuarioDetailsService.findById(id.longValue());
+        }
+        return Mono.justOrEmpty(datos.getSubject()).flatMap(usuarioDetailsService::findByUsername);
     }
 }

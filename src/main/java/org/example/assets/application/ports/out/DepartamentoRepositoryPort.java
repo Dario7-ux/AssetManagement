@@ -9,6 +9,8 @@ public interface DepartamentoRepositoryPort {
     Mono<Departamento> guardar(Departamento departamento);
 
     Mono<Departamento> buscarPorId(Long id);
+    /** Bloquea el departamento hasta el fin de la transacción para revisar su presupuesto sin cruces. */
+    Mono<Departamento> buscarPorIdConBloqueo(Long id);
 
     Mono<Departamento> buscarPorCodigo(String codigo);
 

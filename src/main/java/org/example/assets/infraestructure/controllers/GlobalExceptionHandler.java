@@ -1,5 +1,8 @@
 package org.example.assets.infraestructure.controllers;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.example.assets.domain.exception.ActivoNoDisponibleException;
 import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.RecursoNoEncontradoException;
@@ -39,7 +42,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({ReglaNegocioException.class, DatoInvalidoException.class})
     public ResponseEntity<ActionResponse<Void>> handleReglaNegocio(RuntimeException ex) {
-        log.warn("[400 BAD REQUEST] {}", ex.getMessage());
+        log.warn("[400 BAD REQUEST] {}: {}", ex.getClass().getSimpleName(), ex.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ActionResponse.error(ex.getMessage()));
     }
@@ -75,10 +78,40 @@ public class GlobalExceptionHandler {
                 .body(ActionResponse.error("Acceso denegado: permisos insuficientes para esta operacion"));
     }
 
+    /** Red de seguridad: los servicios ya revisan los repetidos, pero dos peticiones a la vez pueden cruzarse. */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<ActionResponse<Void>> handleDuplicado(DuplicateKeyException ex) {
+        log.warn("[409 CONFLICT] {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ActionResponse.error("Ya existe un registro con esos datos"));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ActionResponse<Void>> handleIntegridad(DataIntegrityViolationException ex) {
+        log.warn("[409 CONFLICT] {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ActionResponse.error("La operación no se puede completar porque los datos no son válidos o están en uso"));
+    }
+
+    /** Errores de la propia petición: JSON mal escrito, tipos incorrectos, ruta o método que no existen. */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ActionResponse<Void>> handlePeticion(ResponseStatusException ex) {
+        log.warn("[{}] {}", ex.getStatusCode().value(), ex.getMessage());
+        String mensaje = switch (ex.getStatusCode().value()) {
+            case 400 -> "La solicitud contiene datos no válidos";
+            case 404 -> "La ruta solicitada no existe";
+            case 405 -> "Esta operación no está permitida en esta ruta";
+            case 415 -> "El formato de la solicitud debe ser JSON";
+            default -> "No se pudo procesar la solicitud";
+        };
+        return ResponseEntity.status(ex.getStatusCode()).body(ActionResponse.error(mensaje));
+    }
+
+    /** El detalle queda en el log: al usuario no se le muestran datos internos. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ActionResponse<Void>> handleGeneral(Exception ex) {
         log.error("[500 ERROR INTERNO] {}", ex.getMessage(), ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ActionResponse.error("Error interno del servidor: " + ex.getMessage()));
+                .body(ActionResponse.error("Error interno del servidor"));
     }
 }

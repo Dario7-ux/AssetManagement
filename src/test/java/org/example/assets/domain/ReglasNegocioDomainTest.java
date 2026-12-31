@@ -1,5 +1,6 @@
 package org.example.assets.domain;
 
+import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.domain.models.*;
 import org.junit.jupiter.api.Test;
@@ -114,5 +115,69 @@ class ReglasNegocioDomainTest {
     }
     @Test void soloElCustodioReporta() {
         assertThrows(ReglaNegocioException.class, () -> Mantenimiento.validarReportante(1L, 2L));
+    }
+
+    @Test
+    void equipoAsignadoVuelveASuResponsableAlTerminarElMantenimiento() {
+        Activo activo = new Activo();
+        activo.setEstado(EstadoActivo.ASIGNADO);
+        activo.pasarAMantenimiento();
+        activo.retomarAsignacion();
+        assertEquals(
+                EstadoActivo.ASIGNADO, activo.getEstado());
+        assertThrows(ReglaNegocioException.class, activo::retomarAsignacion);
+    }
+
+    private final LocalDate hoy = LocalDate.now();
+
+    private Asignacion asignar(LocalDate compra, LocalDate fecha, LocalDate limite) {
+        Categoria c = categoria(3, "33", 1);
+        c.setId(1L);
+        Activo a = Activo.nuevo("ACT-1", "Laptop", "Dell", "X", "SN1", BigDecimal.TEN, "USD", compra, null, c);
+        Empleado e = new Empleado();
+        e.setActivo(true);
+        return Asignacion.nueva(a, e, Usuario.nuevo("g", "x", Rol.GESTOR), fecha, limite != null, limite, null);
+    }
+
+    @Test
+    void rechazaFechasImposibles() {
+        LocalDate compra = hoy.minusDays(10);
+        assertThrows(DatoInvalidoException.class, () -> asignar(hoy.plusDays(1), hoy, null));
+        assertThrows(DatoInvalidoException.class, () -> asignar(compra, compra.minusDays(1), null));
+        assertThrows(DatoInvalidoException.class, () -> asignar(compra, hoy.plusDays(1), null));
+        assertThrows(DatoInvalidoException.class, () -> asignar(compra, null, hoy.minusDays(1)));
+        assertThrows(DatoInvalidoException.class, () -> asignar(compra, hoy.minusDays(5), hoy.minusDays(1)));
+        assertDoesNotThrow(() -> asignar(compra, null, hoy));
+
+        Asignacion asignacion = asignar(compra, hoy.minusDays(5), null);
+        assertThrows(DatoInvalidoException.class, () -> asignacion.registrarDevolucion(hoy.minusDays(6), null, false));
+        assertThrows(DatoInvalidoException.class, () -> asignacion.registrarDevolucion(hoy.plusDays(1), null, false));
+        assertThrows(DatoInvalidoException.class, () -> asignacion.validarFechaDeCompra(compra, hoy));
+        assertEquals(EstadoAsignacion.ACTIVA, asignacion.getEstadoAsignacion());
+    }
+
+    @Test
+    void devolverUnEquipoEnMantenimientoManualLoDejaEnMantenimiento() {
+        Asignacion asignacion = asignar(hoy, hoy, null);
+        asignacion.getActivo().pasarAMantenimiento();
+        asignacion.registrarDevolucion(null, null, false);
+        assertEquals(EstadoActivo.EN_MANTENIMIENTO, asignacion.getActivo().getEstado());
+    }
+
+    @Test
+    void reglasNuevasDeReporteContrasenaYAcceso() {
+        assertThrows(ReglaNegocioException.class, () -> Mantenimiento.validarSinReporteAbierto(true));
+        assertThrows(ReglaNegocioException.class, () -> Usuario.validarContrasena("x".repeat(73)));
+        assertDoesNotThrow(() -> Usuario.validarContrasena("x".repeat(72)));
+        assertThrows(ReglaNegocioException.class, () -> categoria(3, "0", 1).validar());
+
+        Usuario admin = Usuario.nuevo("a", "x", Rol.ADMIN);
+        Empleado empleado = new Empleado();
+        admin.setEmpleado(empleado);
+        assertFalse(admin.puedeIngresar());
+        empleado.setActivo(true);
+        assertTrue(admin.puedeIngresar());
+        assertThrows(ReglaNegocioException.class, () -> empleado.validarDesactivacion(new Empleado(), true));
+        assertDoesNotThrow(() -> empleado.validarDesactivacion(new Empleado(), false));
     }
 }

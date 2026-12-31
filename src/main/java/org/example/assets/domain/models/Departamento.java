@@ -1,7 +1,9 @@
 package org.example.assets.domain.models;
 
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.DepartamentoConEmpleadosException;
+import org.example.assets.domain.exception.reglas.PresupuestoInsuficienteException;
+import org.example.assets.domain.exception.reglas.PresupuestoMenorAlConsumoException;
 
 
 import java.math.BigDecimal;
@@ -135,7 +137,7 @@ public class Departamento {
         BigDecimal usado = consumido != null ? consumido : BigDecimal.ZERO;
         BigDecimal disponible = presupuestoMaximo.subtract(usado).max(BigDecimal.ZERO);
         if (costo.compareTo(disponible) > 0) {
-            throw new ReglaNegocioException(String.format(
+            throw new PresupuestoInsuficienteException(String.format(
                     "El departamento %s no tiene presupuesto suficiente: disponible %s USD, costo del activo %s USD",
                     nombre, dinero(disponible), dinero(costo)));
         }
@@ -145,7 +147,7 @@ public class Departamento {
     public void validarNuevoPresupuesto(BigDecimal nuevoPresupuesto) {
         BigDecimal usado = valorActualActivos != null ? valorActualActivos : BigDecimal.ZERO;
         if (nuevoPresupuesto != null && nuevoPresupuesto.compareTo(usado) < 0) {
-            throw new ReglaNegocioException(String.format(
+            throw new PresupuestoMenorAlConsumoException(String.format(
                     "El presupuesto no puede ser menor a lo ya invertido en activos (%s USD)", dinero(usado)));
         }
     }
@@ -153,7 +155,7 @@ public class Departamento {
     /** Regla 3: un departamento con empleados no se puede eliminar. */
     public void validarEliminacion(boolean tieneEmpleados) {
         if (tieneEmpleados) {
-            throw new ReglaNegocioException("No se puede eliminar el departamento '" + nombre + "' porque tiene empleados asociados");
+            throw new DepartamentoConEmpleadosException("No se puede eliminar el departamento '" + nombre + "' porque tiene empleados asociados");
         }
     }
 

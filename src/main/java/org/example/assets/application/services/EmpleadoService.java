@@ -1,10 +1,12 @@
 package org.example.assets.application.services;
 
+import org.example.assets.domain.models.Rol;
+import org.example.assets.domain.exception.DepartamentoNoEncontradoException;
+import org.example.assets.domain.exception.EmpleadoNoEncontradoException;
 import org.example.assets.application.ports.in.EmpleadoUseCase;
 import org.example.assets.application.ports.out.*;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.RecursoNoEncontradoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.DatoDuplicadoException;
 import org.example.assets.domain.models.Empleado;
 import org.example.assets.domain.models.EstadoAsignacion;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,11 +46,22 @@ public class EmpleadoService implements EmpleadoUseCase {
             return validarCedulaUnica(empleado, id)
                     .then(Mono.defer(() -> tieneActivosAsignados(id)))
                     .doOnNext(tieneActivos -> anterior.validarCambios(empleado, tieneActivos))
-                    .flatMap(tieneActivos -> {
+                    .then(Mono.defer(() -> esUltimoAdministrador(id)))
+                    .doOnNext(ultimoAdmin -> anterior.validarDesactivacion(empleado, ultimoAdmin))
+                    .flatMap(ultimoAdmin -> {
                         empleado.setId(id);
                         return guardarConDepartamento(empleado);
                     });
         });
+    }
+
+    private Mono<Boolean> esUltimoAdministrador(Long empleadoId) {
+        return usuarioOut.listarTodos()
+                .filter(usuario -> usuario.getRol() == Rol.ADMIN && usuario.puedeIngresar())
+                .collectList()
+                .map(administradores -> administradores.size() == 1
+                        && administradores.get(0).getEmpleado() != null
+                        && empleadoId.equals(administradores.get(0).getEmpleado().getId()));
     }
 
     private void validar(Empleado empleado) {
@@ -59,12 +72,12 @@ public class EmpleadoService implements EmpleadoUseCase {
     private Mono<Void> validarCedulaUnica(Empleado empleado, Long id) {
         return empleadoOut.buscarPorCedula(empleado.getCedula().trim())
                 .filter(e -> !e.getId().equals(id))
-                .flatMap(e -> Mono.error(new ReglaNegocioException("La cédula ya está registrada")));
+                .flatMap(e -> Mono.error(new DatoDuplicadoException("La cédula ya está registrada")));
     }
 
     private Mono<Empleado> guardarConDepartamento(Empleado empleado) {
         return departamentoOut.buscarPorId(empleado.getDepartamentoId())
-                .switchIfEmpty(Mono.error(() -> new RecursoNoEncontradoException("Departamento no encontrado")))
+                .switchIfEmpty(Mono.error(() -> new DepartamentoNoEncontradoException("Departamento no encontrado")))
                 .flatMap(departamento -> {
                     empleado.setDepartamento(departamento);
                     empleado.setCedula(empleado.getCedula().trim());
@@ -81,12 +94,17 @@ public class EmpleadoService implements EmpleadoUseCase {
     public Mono<Empleado> buscarPorId(Long id) {
         if (id == null) return Mono.error(new DatoInvalidoException("El id del empleado es obligatorio"));
         return empleadoOut.buscarPorId(id)
-                .switchIfEmpty(Mono.error(() -> new RecursoNoEncontradoException("Empleado no encontrado")));
+                .switchIfEmpty(Mono.error(() -> new EmpleadoNoEncontradoException("Empleado no encontrado")));
     }
 
     @Override
     public Flux<Empleado> listarActivos() {
         return empleadoOut.listarActivos();
+    }
+
+    @Override
+    public Flux<Empleado> listarTodos() {
+        return empleadoOut.listarTodos();
     }
 
     @Override

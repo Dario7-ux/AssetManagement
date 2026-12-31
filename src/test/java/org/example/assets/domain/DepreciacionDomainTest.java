@@ -16,7 +16,9 @@ class DepreciacionDomainTest {
     private static Depreciacion calcular(String costo, String tasa, int vida, String compra, String hoy) {
         Categoria categoria = Categoria.nueva("C", "Categoria", null, vida, new BigDecimal(tasa));
         Activo activo = Activo.nuevo("A-1", "Activo", null, null, "S-1", new BigDecimal(costo), "USD",
-                LocalDate.parse(compra), null, categoria);
+                LocalDate.parse("2000-01-01"), null, categoria);
+        // Se cambia después de crearlo: así también se prueban datos antiguos con compra futura.
+        activo.setFechaAdquisicion(LocalDate.parse(compra));
         return Depreciacion.calcular(activo, LocalDate.parse(hoy));
     }
 

@@ -10,6 +10,7 @@ public interface EmpleadoOut {
     Mono<Empleado> buscarPorCedula(String cedula);
     Mono<Boolean> existePorId(Long id);
     Flux<Empleado> listarActivos();
+    Flux<Empleado> listarTodos();
     Mono<Void> eliminar(Long id);
     Mono<Boolean> existePorDepartamento(Long departamentoId);
 }

@@ -1,7 +1,10 @@
 package org.example.assets.domain.models;
 
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.CategoriaConActivosException;
+import org.example.assets.domain.exception.reglas.StockMinimoInvalidoException;
+import org.example.assets.domain.exception.reglas.TasaDepreciacionInvalidaException;
+import org.example.assets.domain.exception.reglas.VidaUtilInvalidaException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -123,30 +126,30 @@ public class Categoria {
     /** Regla 1: la vida útil debe estar entre 1 y 50 años. */
     public void validarVidaUtil() {
         if (vidaUtilAnios == null || vidaUtilAnios < 1 || vidaUtilAnios > 50) {
-            throw new ReglaNegocioException("La vida útil de la categoría debe estar entre 1 y 50 años");
+            throw new VidaUtilInvalidaException("La vida útil de la categoría debe estar entre 1 y 50 años");
         }
     }
 
-    /** Regla 2: la tasa de depreciación anual debe estar entre 0 % y 100 %. */
+    /** Regla 2: la tasa de depreciación anual debe ser mayor a 0 % y no pasar de 100 %. */
     public void validarTasaDepreciacion() {
         if (tasaDepreciacionAnual == null
-                || tasaDepreciacionAnual.compareTo(BigDecimal.ZERO) < 0
+                || tasaDepreciacionAnual.compareTo(BigDecimal.ZERO) <= 0
                 || tasaDepreciacionAnual.compareTo(new BigDecimal("100")) > 0) {
-            throw new ReglaNegocioException("La tasa de depreciación anual debe estar entre 0 % y 100 %");
+            throw new TasaDepreciacionInvalidaException("La tasa de depreciación anual debe ser mayor a 0 % y no pasar de 100 %");
         }
     }
 
     /** Regla 3: el stock mínimo no puede ser negativo. */
     public void validarStockMinimo() {
         if (stockMinimo == null || stockMinimo < 0) {
-            throw new ReglaNegocioException("El stock mínimo de la categoría no puede ser negativo");
+            throw new StockMinimoInvalidoException("El stock mínimo de la categoría no puede ser negativo");
         }
     }
 
     /** Regla 4: una categoría con activos asociados no se puede eliminar. */
     public void validarEliminacion(boolean tieneActivos) {
         if (tieneActivos) {
-            throw new ReglaNegocioException("No se puede eliminar la categoría '" + nombre + "' porque tiene activos asociados");
+            throw new CategoriaConActivosException("No se puede eliminar la categoría '" + nombre + "' porque tiene activos asociados");
         }
     }
 }

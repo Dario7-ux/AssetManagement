@@ -1,5 +1,9 @@
 package org.example.assets.application;
 
+import org.example.assets.domain.models.Empleado;
+import org.example.assets.domain.models.Departamento;
+import org.example.assets.domain.models.Asignacion;
+import org.example.assets.domain.exception.ReglaNegocioException;
 import org.example.assets.application.ports.out.*;
 import org.example.assets.application.services.ActivoService;
 import org.example.assets.application.services.DepreciacionService;
@@ -49,6 +53,8 @@ class ServiciosReactivosTest {
 
     private final ActivoRepositoryPort activos = mock(ActivoRepositoryPort.class);
     private final TipoCambioPort cambio = mock(TipoCambioPort.class);
+    private final AsignacionRepositoryPort asignaciones = mock(AsignacionRepositoryPort.class);
+    private final DepartamentoRepositoryPort departamentos = mock(DepartamentoRepositoryPort.class);
 
     private ActivoService activoService() {
         CategoriaRepositoryPort categorias = mock(CategoriaRepositoryPort.class);
@@ -56,8 +62,10 @@ class ServiciosReactivosTest {
         when(activos.guardar(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
         when(activos.buscarPorCodigoInventario(any())).thenReturn(Mono.empty());
         when(activos.buscarPorNumeroSerie(any())).thenReturn(Mono.empty());
-        return new ActivoService(activos, mock(AsignacionRepositoryPort.class),
-                mock(MantenimientoRepositoryPort.class), categorias, cambio);
+        when(activos.buscarPorIdConBloqueo(5L)).thenAnswer(i -> activos.buscarPorId(5L));
+        when(asignaciones.buscarActivaPorActivoId(any())).thenReturn(Mono.empty());
+        return new ActivoService(activos, asignaciones,
+                mock(MantenimientoRepositoryPort.class), categorias, cambio, departamentos);
     }
 
     private Activo moto(String costo, String moneda) {
@@ -108,5 +116,40 @@ class ServiciosReactivosTest {
         StepVerifier.create(activoService().actualizar(5L, moto("100", "EUR")))
                 .verifyError(DatoInvalidoException.class);
         verify(activos, never()).guardar(any());
+    }
+
+    /** Activo de 900 asignado en un departamento con tope de 1000. */
+    private ActivoService conActivoAsignado(Departamento departamento, String consumoFinal) {
+        ActivoService servicio = activoService();
+        departamento.setId(3L);
+        Empleado empleado = new Empleado();
+        empleado.setDepartamento(departamento);
+        Asignacion asignacion = new Asignacion();
+        asignacion.setEmpleado(empleado);
+        when(activos.buscarPorId(5L)).thenReturn(Mono.just(moto("900", "USD")));
+        when(asignaciones.buscarActivaPorActivoId(any())).thenReturn(Mono.just(asignacion));
+        when(asignaciones.sumarCostoActivasPorDepartamento(3L))
+                .thenReturn(Mono.just(new BigDecimal("900")), Mono.just(new BigDecimal(consumoFinal)));
+        when(departamentos.buscarPorIdConBloqueo(3L)).thenReturn(Mono.just(departamento));
+        when(departamentos.guardar(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        return servicio;
+    }
+
+    @Test
+    void subirElCostoDeUnActivoAsignadoRespetaElPresupuesto() {
+        Departamento departamento = Departamento.nuevo("D", "D", null, null, new BigDecimal("1000"));
+
+        StepVerifier.create(conActivoAsignado(departamento, "900").actualizar(5L, moto("1001", "USD")))
+                .verifyError(ReglaNegocioException.class);
+        verify(activos, never()).guardar(any());
+    }
+
+    @Test
+    void cambiarElCostoDeUnActivoAsignadoActualizaLoConsumido() {
+        Departamento departamento = Departamento.nuevo("D", "D", null, null, new BigDecimal("1000"));
+
+        StepVerifier.create(conActivoAsignado(departamento, "1000").actualizar(5L, moto("1000", "USD")))
+                .expectNextCount(1).verifyComplete();
+        assertEquals(new BigDecimal("1000"), departamento.getValorActualActivos());
     }
 }
