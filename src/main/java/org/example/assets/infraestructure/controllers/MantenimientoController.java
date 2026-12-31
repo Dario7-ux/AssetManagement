@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.example.assets.application.ports.in.GestionarActivoUseCase;
 import org.example.assets.application.ports.in.MantenimientoUseCase;
-import org.example.assets.domain.exception.DatoInvalidoException;
 import org.example.assets.domain.models.Mantenimiento;
 import org.example.assets.domain.models.Rol;
 import org.example.assets.domain.models.Usuario;
@@ -45,13 +44,8 @@ public class MantenimientoController {
                         .body(ActionResponse.ok("Mantenimiento reportado", toResponse(reportado))));
     }
 
-    /** Un EMPLEADO reporta a su nombre y solo activos que tiene asignados. */
+    /** Solo el EMPLEADO reporta: a su nombre y sobre activos que tiene asignados. */
     private Mono<Long> empleadoReportante(Usuario usuario, MantenimientoRequest request) {
-        if (usuario.getRol() != Rol.EMPLEADO) {
-            return Mono.justOrEmpty(request.getEmpleadoId())
-                    .switchIfEmpty(Mono.error(() ->
-                            new DatoInvalidoException("Activo y empleado reportante son obligatorios")));
-        }
         Long empleadoId = UsuarioActualService.empleadoId(usuario);
         return activos.estaAsignadoAEmpleado(request.getActivoId(), empleadoId)
                 .filter(Boolean::booleanValue)

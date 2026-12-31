@@ -30,6 +30,12 @@ public class DepartamentoRepositoryAdapter implements DepartamentoRepositoryPort
     }
 
     @Override
+    public Mono<Departamento> buscarPorIdConBloqueo(Long id) {
+        return departamentoRepository.findByIdForUpdate(id)
+                .map(DepartamentoMapper::toDomain);
+    }
+
+    @Override
     public Mono<Departamento> buscarPorCodigo(String codigo) {
         return departamentoRepository.findByCodigo(codigo)
                 .map(DepartamentoMapper::toDomain);

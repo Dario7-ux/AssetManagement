@@ -9,5 +9,8 @@ public interface EmpleadoUseCase {
     Mono<Empleado> actualizar(Long id, Empleado empleado);
     Mono<Empleado> buscarPorId(Long id);
     Flux<Empleado> listarActivos();
+
+    /** Incluye a los empleados desactivados. */
+    Flux<Empleado> listarTodos();
     Mono<Void> eliminar(Long id);
 }

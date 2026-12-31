@@ -1,5 +1,9 @@
 package org.example.assets.application.services;
 
+import java.util.Optional;
+import org.example.assets.domain.models.Departamento;
+import org.example.assets.application.ports.out.DepartamentoRepositoryPort;
+import org.example.assets.domain.exception.ActivoNoEncontradoException;
 import org.example.assets.application.ports.in.GestionarActivoUseCase;
 import org.example.assets.application.ports.in.RegistrarActivoUseCase;
 import org.example.assets.application.ports.out.ActivoRepositoryPort;
@@ -9,8 +13,13 @@ import org.example.assets.application.ports.out.MantenimientoRepositoryPort;
 import org.example.assets.application.ports.out.TipoCambioPort;
 import org.example.assets.domain.exception.CategoriaNoEncontradaException;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.RecursoNoEncontradoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.ActivoConAsignacionActivaException;
+import org.example.assets.domain.exception.reglas.ActivoConHistorialException;
+import org.example.assets.domain.exception.reglas.ActivoConMantenimientoPendienteException;
+import org.example.assets.domain.exception.reglas.AsignacionRequeridaException;
+import org.example.assets.domain.exception.reglas.BajaConReportePendienteException;
+import org.example.assets.domain.exception.reglas.CostoInvalidoException;
+import org.example.assets.domain.exception.reglas.DatoDuplicadoException;
 import org.example.assets.domain.models.Activo;
 import org.example.assets.domain.models.Asignacion;
 import org.example.assets.domain.models.Categoria;
@@ -32,18 +41,21 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
     private final MantenimientoRepositoryPort mantenimientoRepositoryPort;
     private final CategoriaRepositoryPort categoriaRepositoryPort;
     private final TipoCambioPort tipoCambioPort;
+    private final DepartamentoRepositoryPort departamentoRepositoryPort;
 
     public ActivoService(
             ActivoRepositoryPort activoRepositoryPort,
             AsignacionRepositoryPort asignacionRepositoryPort,
             MantenimientoRepositoryPort mantenimientoRepositoryPort,
             CategoriaRepositoryPort categoriaRepositoryPort,
-            TipoCambioPort tipoCambioPort) {
+            TipoCambioPort tipoCambioPort,
+            DepartamentoRepositoryPort departamentoRepositoryPort) {
         this.activoRepositoryPort = activoRepositoryPort;
         this.asignacionRepositoryPort = asignacionRepositoryPort;
         this.mantenimientoRepositoryPort = mantenimientoRepositoryPort;
         this.categoriaRepositoryPort = categoriaRepositoryPort;
         this.tipoCambioPort = tipoCambioPort;
+        this.departamentoRepositoryPort = departamentoRepositoryPort;
     }
 
     @Override
@@ -97,21 +109,25 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
     }
 
     private Mono<Void> validarUnicos(Activo activo, Long id, String codigoRepetido, String serieRepetida) {
-        return rechazarSiEsOtro(activoRepositoryPort.buscarPorCodigoInventario(activo.getCodigoInventario()),
+        return rechazarSiEsOtro(activoRepositoryPort.buscarPorCodigoInventario(sinEspacios(activo.getCodigoInventario())),
                 id, codigoRepetido)
                 .then(Mono.defer(() -> rechazarSiEsOtro(
-                        activoRepositoryPort.buscarPorNumeroSerie(activo.getNumeroSerie()), id, serieRepetida)));
+                        activoRepositoryPort.buscarPorNumeroSerie(sinEspacios(activo.getNumeroSerie())), id, serieRepetida)));
+    }
+
+    private static String sinEspacios(String texto) {
+        return texto == null ? "" : texto.trim();
     }
 
     private Mono<Void> rechazarSiEsOtro(Mono<Activo> busqueda, Long id, String mensaje) {
         return busqueda.filter(a -> !a.getId().equals(id))
-                .flatMap(a -> Mono.error(new ReglaNegocioException(mensaje)));
+                .flatMap(a -> Mono.error(new DatoDuplicadoException(mensaje)));
     }
 
     /** Todos los costos se guardan en dólares: convierte solo si la moneda es extranjera. */
     private Mono<BigDecimal> costoEnDolares(BigDecimal costo, String moneda) {
         if (costo == null) {
-            return Mono.error(new DatoInvalidoException("El costo de adquisición debe ser mayor a cero"));
+            return Mono.error(new CostoInvalidoException("El costo de adquisición debe ser mayor a cero"));
         }
         String origen = normalizarMoneda(moneda);
         return MONEDA_BASE.equals(origen)
@@ -129,11 +145,20 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
             return Mono.error(new DatoInvalidoException("El id del activo es obligatorio"));
         }
         return activoRepositoryPort.buscarPorId(id)
-                .switchIfEmpty(Mono.error(() ->
-                        new RecursoNoEncontradoException("Activo con id " + id + " no encontrado")));
+                .switchIfEmpty(noEncontrado(id));
+    }
+
+    /** Lee el activo y lo bloquea hasta el fin de la transacción. */
+    private Mono<Activo> bloquear(Long id) {
+        return activoRepositoryPort.buscarPorIdConBloqueo(id).switchIfEmpty(noEncontrado(id));
+    }
+
+    private static Mono<Activo> noEncontrado(Long id) {
+        return Mono.error(() -> new ActivoNoEncontradoException("Activo con id " + id + " no encontrado"));
     }
 
     @Override
+    @Transactional
     public Mono<Activo> actualizar(Long id, Activo cambios) {
         return buscarPorId(id)
                 .flatMap(existente -> costoActualizado(existente, cambios))
@@ -162,7 +187,7 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
                 "El código de inventario ya está en uso", "El número de serie ya está en uso")
                 .then(Mono.defer(() -> categoriaRepositoryPort.buscarPorId(cambios.getCategoria().getId())))
                 .switchIfEmpty(Mono.error(() -> new CategoriaNoEncontradaException("Categoría no encontrada")))
-                .flatMap(categoria -> buscarPorId(id).flatMap(existente -> {
+                .flatMap(categoria -> bloquear(id).flatMap(existente -> {
                     Activo actualizado = Activo.nuevo(cambios.getCodigoInventario(), cambios.getNombre(),
                             cambios.getMarca(), cambios.getModelo(), cambios.getNumeroSerie(),
                             costo, MONEDA_BASE, cambios.getFechaAdquisicion(),
@@ -170,8 +195,43 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
                     actualizado.setId(id);
                     actualizado.setEstado(existente.getEstado());
                     actualizado.setCreado(existente.getCreado());
-                    return activoRepositoryPort.guardar(actualizado);
+                    return asignacionRepositoryPort.buscarActivaPorActivoId(id)
+                            .map(Optional::of)
+                            .defaultIfEmpty(Optional.empty())
+                            .flatMap(asignacion -> asignacion.isPresent()
+                                    ? guardarAsignado(existente, actualizado, asignacion.get())
+                                    : activoRepositoryPort.guardar(actualizado));
                 }));
+    }
+
+    /** Si el activo está asignado y cambia de costo, se revisa y actualiza el presupuesto del departamento. */
+    private Mono<Activo> guardarAsignado(Activo existente, Activo actualizado, Asignacion asignacion) {
+        asignacion.validarFechaDeCompra(existente.getFechaAdquisicion(), actualizado.getFechaAdquisicion());
+        BigDecimal anterior = existente.getCostoAdquisicion();
+        BigDecimal nuevo = actualizado.getCostoAdquisicion();
+        if (asignacion.getEmpleado() == null || nuevo.compareTo(anterior) == 0) {
+            return activoRepositoryPort.guardar(actualizado);
+        }
+        return Mono.justOrEmpty(asignacion.getEmpleado().getDepartamentoId())
+                .flatMap(departamentoRepositoryPort::buscarPorIdConBloqueo)
+                .flatMap(departamento -> consumoDe(departamento)
+                        .doOnNext(consumo -> {
+                            if (nuevo.compareTo(anterior) > 0) {
+                                departamento.validarPresupuestoDisponible(consumo.subtract(anterior), nuevo);
+                            }
+                        })
+                        .then(Mono.defer(() -> activoRepositoryPort.guardar(actualizado)))
+                        .flatMap(guardado -> consumoDe(departamento)
+                                .flatMap(consumo -> {
+                                    departamento.setValorActualActivos(consumo);
+                                    return departamentoRepositoryPort.guardar(departamento);
+                                })
+                                .thenReturn(guardado)))
+                .switchIfEmpty(Mono.defer(() -> activoRepositoryPort.guardar(actualizado)));
+    }
+
+    private Mono<BigDecimal> consumoDe(Departamento departamento) {
+        return asignacionRepositoryPort.sumarCostoActivasPorDepartamento(departamento.getId());
     }
 
     @Override
@@ -203,11 +263,15 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
     }
 
     @Override
+    @Transactional
     public Mono<Activo> cambiarEstado(Long activoId, EstadoActivo nuevoEstado) {
         if (nuevoEstado == null) {
             return Mono.error(new DatoInvalidoException("El nuevo estado es obligatorio"));
         }
-        return buscarPorId(activoId)
+        if (activoId == null) {
+            return Mono.error(new DatoInvalidoException("El id del activo es obligatorio"));
+        }
+        return bloquear(activoId)
                 .flatMap(activo -> asignacionRepositoryPort.buscarActivaPorActivoId(activoId).hasElement()
                         .flatMap(asignacionActiva -> mantenimientoRepositoryPort.existeNoResueltoPorActivo(activoId)
                                 .flatMap(mantenimientoPendiente -> {
@@ -219,21 +283,24 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
     private void aplicarEstado(Activo activo, EstadoActivo nuevoEstado,
                                boolean asignacionActiva, boolean mantenimientoPendiente) {
         if (nuevoEstado == EstadoActivo.ASIGNADO && !asignacionActiva) {
-            throw new ReglaNegocioException("Un activo solo puede quedar asignado mediante una asignación activa");
+            throw new AsignacionRequeridaException("Un activo solo puede quedar asignado mediante una asignación activa");
         }
         if (asignacionActiva && nuevoEstado != EstadoActivo.ASIGNADO
                 && nuevoEstado != EstadoActivo.EN_MANTENIMIENTO) {
-            throw new ReglaNegocioException("No se puede liberar un activo que mantiene una asignación activa");
+            throw new ActivoConAsignacionActivaException("No se puede liberar un activo que mantiene una asignación activa");
         }
         if (mantenimientoPendiente && (nuevoEstado == EstadoActivo.DISPONIBLE
                 || nuevoEstado == EstadoActivo.ASIGNADO)) {
-            throw new ReglaNegocioException("No se puede habilitar un activo con mantenimiento pendiente");
+            throw new ActivoConMantenimientoPendienteException("No se puede habilitar un activo con mantenimiento pendiente");
+        }
+        if (mantenimientoPendiente && nuevoEstado == EstadoActivo.DE_BAJA) {
+            throw new BajaConReportePendienteException("Resuelve primero el reporte de mantenimiento pendiente del activo");
         }
         switch (nuevoEstado) {
             case DISPONIBLE -> activo.liberarDeAsignacion();
             case EN_MANTENIMIENTO -> activo.pasarAMantenimiento();
             case DE_BAJA -> activo.darDeBaja();
-            case ASIGNADO -> activo.marcarComoAsignado();
+            case ASIGNADO -> activo.retomarAsignacion();
         }
     }
 
@@ -243,7 +310,7 @@ public class ActivoService implements RegistrarActivoUseCase, GestionarActivoUse
         return buscarPorId(id)
                 .flatMap(activo -> tieneHistorial(id))
                 .filter(tieneHistorial -> !tieneHistorial)
-                .switchIfEmpty(Mono.error(() -> new ReglaNegocioException(
+                .switchIfEmpty(Mono.error(() -> new ActivoConHistorialException(
                         "No se puede eliminar un activo con asignaciones o mantenimientos históricos")))
                 .flatMap(sinHistorial -> activoRepositoryPort.eliminar(id));
     }

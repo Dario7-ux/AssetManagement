@@ -1,5 +1,8 @@
 package org.example.assets.infraestructure;
 
+import java.util.List;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.dao.DuplicateKeyException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
 import org.example.assets.application.ports.in.ConsultarDepreciacionUseCase;
@@ -107,5 +110,29 @@ class DepreciacionControllerTest {
     void activoAjenoResponde403() {
         pedir("/api/v1/activos/2/depreciacion", "token").expectStatus().isEqualTo(HttpStatus.FORBIDDEN);
         verifyNoInteractions(depreciaciones);
+    }
+
+    @Test
+    void losErroresNoMuestranDetallesInternos() {
+        pedir("/api/v1/activos/abc/depreciacion", "token").expectStatus().isBadRequest().expectBody()
+                .jsonPath("$.message").isEqualTo("La solicitud contiene datos no válidos");
+        pedir("/api/v1/noexiste", "token").expectStatus().isNotFound().expectBody()
+                .jsonPath("$.message").isEqualTo("La ruta solicitada no existe");
+        when(depreciaciones.consultar(1L)).thenReturn(Mono.error(new DuplicateKeyException("INSERT INTO tabla")));
+        pedir(URL, "token").expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody()
+                .jsonPath("$.message").isEqualTo("Ya existe un registro con esos datos");
+        when(depreciaciones.consultar(1L)).thenReturn(Mono.error(new IllegalStateException("SELECT clave")));
+        pedir(URL, "token").expectStatus().is5xxServerError().expectBody()
+                .jsonPath("$.message").isEqualTo("Error interno del servidor");
+    }
+
+    @Test
+    void elTokenSigueSirviendoDespuesDeCambiarElUsername() {
+        when(jwt.leer("con-id")).thenReturn(Jwts.claims().subject("nombre-anterior").add("uid", 9).build());
+        when(detalles.findById(9L)).thenReturn(Mono.just(new CuentaUsuario(9L, "ana", "x", true,
+                List.of(new SimpleGrantedAuthority("ROLE_EMPLEADO")))));
+        when(depreciaciones.consultar(1L)).thenReturn(Mono.just(depreciacion));
+
+        pedir(URL, "con-id").expectStatus().isOk();
     }
 }

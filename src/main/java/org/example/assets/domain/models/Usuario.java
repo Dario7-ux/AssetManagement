@@ -1,7 +1,11 @@
 package org.example.assets.domain.models;
 
+import java.nio.charset.StandardCharsets;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.ContrasenaInvalidaException;
+import org.example.assets.domain.exception.reglas.CuentaSinEmpleadoException;
+import org.example.assets.domain.exception.reglas.UltimoAdministradorException;
+import org.example.assets.domain.exception.reglas.UsuarioConHistorialException;
 
 import java.time.LocalDateTime;
 
@@ -100,13 +104,24 @@ public class Usuario {
 
     public static final int LONGITUD_MINIMA_CONTRASENA = 6;
 
-    /** Regla 1: la contraseña debe tener al menos 6 caracteres. */
+    /** BCrypt solo admite contraseñas de hasta 72 bytes. */
+    public static final int BYTES_MAXIMOS_CONTRASENA = 72;
+
+    /** Puede entrar al sistema si la cuenta está activa y su empleado, si tiene, también. */
+    public boolean puedeIngresar() {
+        return activo && (empleado == null || empleado.isActivo());
+    }
+
+    /** Regla 1: la contraseña debe tener al menos 6 caracteres y no pasar de 72 bytes. */
     public static void validarContrasena(String contrasenaPlana) {
         if (contrasenaPlana == null || contrasenaPlana.isBlank()) {
             throw new DatoInvalidoException("La contraseña es obligatoria");
         }
         if (contrasenaPlana.length() < LONGITUD_MINIMA_CONTRASENA) {
-            throw new ReglaNegocioException("La contraseña debe tener al menos " + LONGITUD_MINIMA_CONTRASENA + " caracteres");
+            throw new ContrasenaInvalidaException("La contraseña debe tener al menos " + LONGITUD_MINIMA_CONTRASENA + " caracteres");
+        }
+        if (contrasenaPlana.getBytes(StandardCharsets.UTF_8).length > BYTES_MAXIMOS_CONTRASENA) {
+            throw new ContrasenaInvalidaException("La contraseña es demasiado larga: usa como máximo 72 caracteres");
         }
     }
 
@@ -114,24 +129,24 @@ public class Usuario {
     public static void validarRolEmpleado(Rol rol, Long empleadoId) {
         if (rol == null) throw new DatoInvalidoException("El rol es obligatorio");
         if (rol == Rol.EMPLEADO && empleadoId == null) {
-            throw new ReglaNegocioException("Las cuentas con rol Empleado deben vincularse a un empleado");
+            throw new CuentaSinEmpleadoException("Las cuentas con rol Empleado deben vincularse a un empleado");
         }
     }
 
     /** Regla 3: el último administrador activo no puede desactivarse ni perder su rol. */
     public void validarCambioDeRolOEstado(boolean esUltimoAdminActivo, Rol nuevoRol, boolean nuevoActivo) {
         if (esUltimoAdminActivo && (nuevoRol != Rol.ADMIN || !nuevoActivo)) {
-            throw new ReglaNegocioException("No se puede desactivar ni cambiar el rol del último administrador activo");
+            throw new UltimoAdministradorException("No se puede desactivar ni cambiar el rol del último administrador activo");
         }
     }
 
     /** Regla 4: no se elimina el último administrador ni un usuario con historial. */
     public void validarEliminacion(boolean esUltimoAdminActivo, boolean tieneHistorial) {
         if (esUltimoAdminActivo) {
-            throw new ReglaNegocioException("No se puede eliminar el último administrador activo");
+            throw new UltimoAdministradorException("No se puede eliminar el último administrador activo");
         }
         if (tieneHistorial) {
-            throw new ReglaNegocioException("No se puede eliminar un usuario vinculado a historial de asignaciones o mantenimientos");
+            throw new UsuarioConHistorialException("No se puede eliminar un usuario vinculado a historial de asignaciones o mantenimientos");
         }
     }
 }

@@ -29,7 +29,7 @@ class AuthControllerTest {
     private WebTestClient.ResponseSpec login(boolean cuentaActiva, String password) {
         when(detalles.findByUsername("ana")).thenReturn(Mono.just(User.withUsername("ana")
                 .password(codificador.encode("secreta1")).roles("GESTOR").disabled(!cuentaActiva).build()));
-        when(jwt.generar("ana", "GESTOR")).thenReturn("token");
+        when(jwt.generar("ana", "GESTOR", null)).thenReturn("token");
         return cliente.post().uri("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"username\":\"ana\",\"password\":\"" + password + "\"}").exchange();
     }

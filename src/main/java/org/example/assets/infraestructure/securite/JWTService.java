@@ -14,6 +14,8 @@ import java.util.Date;
 @Service
 public class JWTService {
 
+    public static final String CLAIM_USUARIO_ID = "uid";
+
     private final SecretKey claveSecreta;
     private final long expiracion;
 
@@ -24,10 +26,11 @@ public class JWTService {
         this.expiracion = expiracion;
     }
 
-    public String generar(String username, String rol) {
+    public String generar(String username, String rol, Long usuarioId) {
         Date actual = new Date();
         return Jwts.builder()
                 .claim("rol", rol)
+                .claim(CLAIM_USUARIO_ID, usuarioId)
                 .subject(username)
                 .issuedAt(actual)
                 .expiration(new Date(actual.getTime() + expiracion))

@@ -16,13 +16,15 @@ public class BeanConfig {
             AsignacionRepositoryPort asignacionRepositoryPort,
             MantenimientoRepositoryPort mantenimientoRepositoryPort,
             CategoriaRepositoryPort categoriaRepositoryPort,
-            TipoCambioPort tipoCambioPort) {
+            TipoCambioPort tipoCambioPort,
+            DepartamentoRepositoryPort departamentoRepositoryPort) {
         return new ActivoService(
                 activoRepositoryPort,
                 asignacionRepositoryPort,
                 mantenimientoRepositoryPort,
                 categoriaRepositoryPort,
-                tipoCambioPort
+                tipoCambioPort,
+                departamentoRepositoryPort
         );
     }
 

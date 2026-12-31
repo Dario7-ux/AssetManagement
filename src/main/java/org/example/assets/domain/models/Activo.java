@@ -2,7 +2,12 @@ package org.example.assets.domain.models;
 
 import org.example.assets.domain.exception.ActivoNoDisponibleException;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.ActivoDadoDeBajaException;
+import org.example.assets.domain.exception.reglas.ActivoNoEstaEnMantenimientoException;
+import org.example.assets.domain.exception.reglas.CostoInvalidoException;
+import org.example.assets.domain.exception.reglas.FechaCompraInvalidaException;
+import org.example.assets.domain.exception.reglas.GarantiaInvalidaException;
+import org.example.assets.domain.exception.reglas.ReactivacionNoPermitidaException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -63,13 +68,16 @@ public class Activo {
             throw new DatoInvalidoException("El número de serie es obligatorio");
         }
         if (costoAdquisicion == null || costoAdquisicion.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new DatoInvalidoException("El costo de adquisición debe ser mayor a cero");
+            throw new CostoInvalidoException("El costo de adquisición debe ser mayor a cero");
         }
         if (fechaAdquisicion == null) {
             throw new DatoInvalidoException("La fecha de adquisición es obligatoria");
         }
+        if (fechaAdquisicion.isAfter(LocalDate.now())) {
+            throw new FechaCompraInvalidaException("La fecha de adquisición no puede ser futura");
+        }
         if (finGarantia != null && !finGarantia.isAfter(fechaAdquisicion)) {
-            throw new DatoInvalidoException(
+            throw new GarantiaInvalidaException(
                     "La fecha de fin de garantía debe ser posterior a la fecha de adquisición");
         }
         if (categoria == null) {
@@ -112,9 +120,20 @@ public class Activo {
         this.modificado = LocalDateTime.now();
     }
 
+    /**
+     * Regla de Negocio: al terminar el mantenimiento, el equipo vuelve a quien ya lo tenia asignado.
+     */
+    public void retomarAsignacion() {
+        if (this.estado != EstadoActivo.EN_MANTENIMIENTO) {
+            throw new ActivoNoEstaEnMantenimientoException("Solo un activo en mantenimiento puede volver a quedar asignado");
+        }
+        this.estado = EstadoActivo.ASIGNADO;
+        this.modificado = LocalDateTime.now();
+    }
+
     public void liberarDeAsignacion() {
         if (this.estado == EstadoActivo.DE_BAJA) {
-            throw new ReglaNegocioException("No se puede reactivar un activo que ha sido dado de baja");
+            throw new ReactivacionNoPermitidaException("No se puede reactivar un activo que ha sido dado de baja");
         }
         this.estado = EstadoActivo.DISPONIBLE;
         this.modificado = LocalDateTime.now();
@@ -122,7 +141,7 @@ public class Activo {
 
     public void pasarAMantenimiento() {
         if (this.estado == EstadoActivo.DE_BAJA) {
-            throw new ReglaNegocioException("Un activo dado de baja no puede ser enviado a mantenimiento");
+            throw new ActivoDadoDeBajaException("Un activo dado de baja no puede ser enviado a mantenimiento");
         }
         this.estado = EstadoActivo.EN_MANTENIMIENTO;
         this.modificado = LocalDateTime.now();

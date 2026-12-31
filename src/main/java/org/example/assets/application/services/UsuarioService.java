@@ -1,5 +1,8 @@
 package org.example.assets.application.services;
 
+import java.util.Objects;
+import org.example.assets.domain.exception.EmpleadoNoEncontradoException;
+import org.example.assets.domain.exception.UsuarioNoEncontradoException;
 import org.example.assets.application.ports.in.UsuarioIn;
 import org.example.assets.application.ports.out.AsignacionRepositoryPort;
 import org.example.assets.application.ports.out.EmpleadoOut;
@@ -7,8 +10,9 @@ import org.example.assets.application.ports.out.MantenimientoRepositoryPort;
 import org.example.assets.application.ports.out.PasswordOut;
 import org.example.assets.application.ports.out.UsuarioOut;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.RecursoNoEncontradoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.DatoDuplicadoException;
+import org.example.assets.domain.exception.reglas.EmpleadoYaTieneCuentaException;
+import org.example.assets.domain.exception.reglas.VinculoConEmpleadoInactivoException;
 import org.example.assets.domain.models.Empleado;
 import org.example.assets.domain.models.Rol;
 import org.example.assets.domain.models.Usuario;
@@ -49,9 +53,10 @@ public class UsuarioService implements UsuarioIn {
             return validarUsernameUnico(usuario.getUsername(), null,
                     "El nombre de usuario '" + usuario.getUsername() + "' ya se encuentra registrado")
                     .then(Mono.defer(() -> validarEmailUnico(usuario.getEmail(), null, "El email ya está registrado")))
-                    .then(Mono.defer(() -> validarEmpleadoDisponible(empleadoId, null)))
+                    .then(Mono.defer(() -> validarEmpleadoDisponible(empleadoId, null, true)))
                     .then(Mono.defer(() -> passwordOut.encode(usuario.getPassword())))
                     .flatMap(hash -> {
+                        usuario.setUsername(usuario.getUsername().trim());
                         usuario.setEmail(normalizarEmail(usuario.getEmail()));
                         usuario.setPassword(hash);
                         return usuarioOut.guardar(usuario);
@@ -69,7 +74,8 @@ public class UsuarioService implements UsuarioIn {
             return validarUsernameUnico(cambios.getUsername(), id, "El username ya esta registrado")
                     .then(Mono.defer(() -> validarEmailUnico(cambios.getEmail(), id, "El email ya esta registrado")))
                     .then(Mono.defer(() -> validarRol(existente, cambios, empleadoId)))
-                    .then(Mono.defer(() -> validarEmpleadoDisponible(empleadoId, id)))
+                    .then(Mono.defer(() -> validarEmpleadoDisponible(empleadoId, id,
+                            !Objects.equals(empleadoId, empleadoIdDe(existente)))))
                     .then(Mono.defer(() -> aplicarCambios(existente, cambios, empleadoId)))
                     .then(Mono.defer(() -> usuarioOut.guardar(existente)));
         });
@@ -144,39 +150,45 @@ public class UsuarioService implements UsuarioIn {
     }
 
     private Mono<Boolean> esUltimoAdminActivo(Usuario usuario) {
-        if (usuario.getRol() != Rol.ADMIN || !usuario.isActivo()) return Mono.just(false);
+        if (usuario.getRol() != Rol.ADMIN || !usuario.puedeIngresar()) return Mono.just(false);
         return usuarioOut.listarTodos()
-                .filter(u -> u.isActivo() && u.getRol() == Rol.ADMIN)
+                .filter(u -> u.puedeIngresar() && u.getRol() == Rol.ADMIN)
                 .count()
                 .map(administradores -> administradores <= 1);
     }
 
     private Mono<Void> validarUsernameUnico(String username, Long id, String mensaje) {
-        return rechazarSiEsOtro(usuarioOut.buscarPorUsername(username.trim()), id, mensaje);
+        return rechazarSiExiste(usuarioOut.existeOtroConUsername(username.trim(), id), mensaje);
     }
 
     private Mono<Void> validarEmailUnico(String email, Long id, String mensaje) {
         return esVacio(email) ? Mono.empty()
-                : rechazarSiEsOtro(usuarioOut.buscarPorEmail(email.trim()), id, mensaje);
+                : rechazarSiExiste(usuarioOut.existeOtroConEmail(email.trim(), id), mensaje);
     }
 
-    private Mono<Void> rechazarSiEsOtro(Mono<Usuario> busqueda, Long id, String mensaje) {
-        return busqueda.filter(u -> !u.getId().equals(id))
-                .flatMap(u -> Mono.error(new ReglaNegocioException(mensaje)));
+    private Mono<Void> rechazarSiExiste(Mono<Boolean> busqueda, String mensaje) {
+        return busqueda.filter(Boolean::booleanValue)
+                .flatMap(existe -> Mono.error(new DatoDuplicadoException(mensaje)));
     }
 
-    /** El empleado debe existir y no tener otra cuenta. {@code usuarioId} es nulo al registrar. */
-    private Mono<Void> validarEmpleadoDisponible(Long empleadoId, Long usuarioId) {
+    /**
+     * El empleado debe existir y no tener otra cuenta. {@code usuarioId} es nulo al registrar.
+     * Un vínculo nuevo exige que el empleado esté activo; uno que ya existía se conserva.
+     */
+    private Mono<Void> validarEmpleadoDisponible(Long empleadoId, Long usuarioId, boolean vinculoNuevo) {
         if (empleadoId == null) return Mono.empty();
-        return empleadoOut.existePorId(empleadoId)
-                .filter(Boolean::booleanValue)
-                .switchIfEmpty(empleadoNoEncontrado())
-                .flatMap(existe -> usuarioId == null
+        return buscarEmpleado(empleadoId)
+                .doOnNext(empleado -> {
+                    if (vinculoNuevo && !empleado.isActivo()) {
+                        throw new VinculoConEmpleadoInactivoException("No se puede vincular la cuenta a un empleado desactivado");
+                    }
+                })
+                .flatMap(empleado -> usuarioId == null
                         ? usuarioOut.existePorEmpleadoId(empleadoId)
                         : usuarioOut.existePorEmpleadoIdExcluyendoUsuario(empleadoId, usuarioId))
                 .filter(Boolean::booleanValue)
                 .flatMap(vinculado -> Mono.error(
-                        new ReglaNegocioException("El empleado ya tiene una cuenta vinculada")));
+                        new EmpleadoYaTieneCuentaException("El empleado ya tiene una cuenta vinculada")));
     }
 
     private Mono<Empleado> buscarEmpleado(Long empleadoId) {
@@ -184,7 +196,7 @@ public class UsuarioService implements UsuarioIn {
     }
 
     private static <T> Mono<T> empleadoNoEncontrado() {
-        return Mono.error(() -> new RecursoNoEncontradoException("Empleado no encontrado"));
+        return Mono.error(() -> new EmpleadoNoEncontradoException("Empleado no encontrado"));
     }
 
     private static Long empleadoIdDe(Usuario usuario) {
@@ -206,7 +218,7 @@ public class UsuarioService implements UsuarioIn {
         }
         return usuarioOut.buscarPorUsername(username.trim())
                 .switchIfEmpty(Mono.error(() ->
-                        new RecursoNoEncontradoException("Usuario '" + username + "' no encontrado")));
+                        new UsuarioNoEncontradoException("Usuario '" + username + "' no encontrado")));
     }
 
     @Override
@@ -216,7 +228,7 @@ public class UsuarioService implements UsuarioIn {
         }
         return usuarioOut.buscarPorId(id)
                 .switchIfEmpty(Mono.error(() ->
-                        new RecursoNoEncontradoException("Usuario con id " + id + " no encontrado")));
+                        new UsuarioNoEncontradoException("Usuario con id " + id + " no encontrado")));
     }
 
     @Override

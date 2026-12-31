@@ -1,9 +1,12 @@
 package org.example.assets.application.services;
 
+import org.example.assets.domain.exception.ActivoNoEncontradoException;
+import org.example.assets.domain.exception.MantenimientoNoEncontradoException;
+import org.example.assets.domain.exception.UsuarioNoEncontradoException;
+import org.example.assets.domain.exception.EmpleadoNoEncontradoException;
 import org.example.assets.application.ports.in.MantenimientoUseCase;
 import org.example.assets.application.ports.out.*;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.RecursoNoEncontradoException;
 import org.example.assets.domain.models.*;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -34,10 +37,12 @@ public class MantenimientoService implements MantenimientoUseCase {
             return Mono.error(new DatoInvalidoException("Activo y empleado reportante son obligatorios"));
         }
         return activos.buscarPorIdConBloqueo(activoId)
-                .switchIfEmpty(noEncontrado("Activo no encontrado"))
+                .switchIfEmpty(Mono.error(() -> new ActivoNoEncontradoException("Activo no encontrado")))
                 .flatMap(activo -> empleados.buscarPorId(empleadoId)
-                        .switchIfEmpty(noEncontrado("Empleado no encontrado"))
+                        .switchIfEmpty(Mono.error(() -> new EmpleadoNoEncontradoException("Empleado no encontrado")))
                         .flatMap(empleado -> validarReportante(activoId, empleadoId)
+                                .then(Mono.defer(() -> mantenimientos.existeNoResueltoPorActivo(activoId)))
+                                .doOnNext(Mantenimiento::validarSinReporteAbierto)
                                 .then(Mono.fromSupplier(() ->
                                         Mantenimiento.reportar(activo, empleado, tipo, descripcion)))))
                 .flatMap(mantenimiento -> asociarUsuario(mantenimiento, usuarioId))
@@ -81,7 +86,7 @@ public class MantenimientoService implements MantenimientoUseCase {
         return mantenimientos.existeNoResueltoPorActivo(activoId)
                 .filter(pendiente -> !pendiente)
                 .flatMap(sinPendientes -> activos.buscarPorIdConBloqueo(activoId)
-                        .switchIfEmpty(noEncontrado("Activo no encontrado")))
+                        .switchIfEmpty(Mono.error(() -> new ActivoNoEncontradoException("Activo no encontrado"))))
                 .filter(activo -> activo.getEstado() != EstadoActivo.DE_BAJA)
                 .flatMap(activo -> asignaciones.buscarActivaPorActivoId(activoId).hasElement()
                         .flatMap(asignado -> {
@@ -94,17 +99,13 @@ public class MantenimientoService implements MantenimientoUseCase {
 
     private Mono<Usuario> buscarUsuario(Long usuarioId) {
         return usuarios.buscarPorId(usuarioId)
-                .switchIfEmpty(noEncontrado("Usuario autenticado no encontrado"));
-    }
-
-    private static <T> Mono<T> noEncontrado(String mensaje) {
-        return Mono.error(() -> new RecursoNoEncontradoException(mensaje));
+                .switchIfEmpty(Mono.error(() -> new UsuarioNoEncontradoException("Usuario autenticado no encontrado")));
     }
 
     @Override
     public Mono<Mantenimiento> buscarPorId(Long id) {
         return mantenimientos.buscarPorId(id)
-                .switchIfEmpty(noEncontrado("Mantenimiento no encontrado"));
+                .switchIfEmpty(Mono.error(() -> new MantenimientoNoEncontradoException("Mantenimiento no encontrado")));
     }
 
     @Override

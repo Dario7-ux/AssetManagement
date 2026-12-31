@@ -54,6 +54,11 @@ public class EmpleadoRepositoryAdapter implements EmpleadoOut {
     }
 
     @Override
+    public Flux<Empleado> listarTodos() {
+        return Relaciones.completar(empleadoRepository.findAllByOrderByIdDesc(), this::conDepartamentos);
+    }
+
+    @Override
     public Mono<Void> eliminar(Long id) {
         return empleadoRepository.deleteById(id);
     }

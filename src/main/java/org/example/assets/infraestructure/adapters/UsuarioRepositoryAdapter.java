@@ -36,8 +36,17 @@ public class UsuarioRepositoryAdapter implements UsuarioOut {
     }
 
     @Override
-    public Mono<Usuario> buscarPorEmail(String email) {
-        return usuarioRepository.findByEmail(email).flatMap(this::conEmpleado);
+    public Mono<Boolean> existeOtroConUsername(String username, Long id) {
+        return usuarioRepository.existsByUsernameIgnoreCaseAndIdNot(username, idOInexistente(id));
+    }
+
+    @Override
+    public Mono<Boolean> existeOtroConEmail(String email, Long id) {
+        return usuarioRepository.existsByEmailIgnoreCaseAndIdNot(email, idOInexistente(id));
+    }
+
+    private static Long idOInexistente(Long id) {
+        return id != null ? id : -1L;
     }
 
     @Override

@@ -32,6 +32,13 @@ public class UsuarioInicial {
     }
 
     private Mono<UsuarioEntity> crearSiNoExiste(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder) {
+        // Si ya hay un administrador activo (aunque lo hayan renombrado) no se crea otro.
+        return usuarioRepository.existeAdministradorActivo()
+                .filter(existe -> !existe)
+                .flatMap(sinAdministrador -> crear(usuarioRepository, passwordEncoder));
+    }
+
+    private Mono<UsuarioEntity> crear(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder) {
         return usuarioRepository.findByUsername(adminUsername)
                 .switchIfEmpty(Mono.defer(() -> usuarioRepository.save(UsuarioEntity.builder()
                                 .username(adminUsername)

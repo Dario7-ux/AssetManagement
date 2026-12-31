@@ -10,7 +10,10 @@ public interface UsuarioOut {
 
     Mono<Usuario> buscarPorUsername(String username);
 
-    Mono<Usuario> buscarPorEmail(String email);
+    /** Busca otra cuenta con ese username sin distinguir mayúsculas. {@code id} es la cuenta que se edita, o nulo. */
+    Mono<Boolean> existeOtroConUsername(String username, Long id);
+
+    Mono<Boolean> existeOtroConEmail(String email, Long id);
 
     Mono<Usuario> buscarPorId(Long id);
 

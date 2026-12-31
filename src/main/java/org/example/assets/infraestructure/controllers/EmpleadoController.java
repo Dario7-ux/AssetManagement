@@ -1,5 +1,6 @@
 package org.example.assets.infraestructure.controllers;
 
+import org.example.assets.domain.models.Empleado;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.example.assets.application.ports.in.EmpleadoUseCase;
@@ -34,8 +35,9 @@ public class EmpleadoController {
     }
 
     @GetMapping
-    public Mono<ResponseEntity<ActionResponse<List<EmpleadoResponse>>>> listar() {
-        return empleados.listarActivos()
+    public Mono<ResponseEntity<ActionResponse<List<EmpleadoResponse>>>> listar(
+            @RequestParam(defaultValue = "false") boolean incluirInactivos) {
+        return (incluirInactivos ? empleados.listarTodos() : empleados.listarActivos())
                 .map(DtoMapper::toEmpleadoResponse)
                 .collectList()
                 .map(listado -> ResponseEntity.ok(ActionResponse.ok("Empleados obtenidos", listado)));
@@ -59,7 +61,16 @@ public class EmpleadoController {
     @PutMapping("/{id}")
     public Mono<ResponseEntity<ActionResponse<EmpleadoResponse>>> actualizar(
             @PathVariable Long id, @Valid @RequestBody EmpleadoRequest request) {
-        return empleados.actualizar(id, EmpleadoMapper.toDomain(request))
+        // Si no se envía "activo" se conserva el valor actual.
+        Mono<Boolean> activo = request.getActivo() != null
+                ? Mono.just(request.getActivo())
+                : empleados.buscarPorId(id).map(Empleado::isActivo);
+        return activo
+                .flatMap(valor -> {
+                    Empleado cambios = EmpleadoMapper.toDomain(request);
+                    cambios.setActivo(valor);
+                    return empleados.actualizar(id, cambios);
+                })
                 .map(actualizado -> ResponseEntity.ok(ActionResponse.ok("Empleado actualizado",
                         DtoMapper.toEmpleadoResponse(actualizado))));
     }

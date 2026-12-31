@@ -1,5 +1,6 @@
 package org.example.assets.infraestructure.controllers;
 
+import org.example.assets.infraestructure.securite.CuentaUsuario;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -41,10 +42,11 @@ public class AuthController {
                             .findFirst()
                             .orElse("ROLE_USER")
                             .replace("ROLE_", "");
+                    Long usuarioId = auth.getPrincipal() instanceof CuentaUsuario cuenta ? cuenta.getId() : null;
                     LoginResponse response = LoginResponse.builder()
-                            .token(jwtService.generar(request.getUsername(), rol))
+                            .token(jwtService.generar(auth.getName(), rol, usuarioId))
                             .tipo("Bearer")
-                            .username(request.getUsername())
+                            .username(auth.getName())
                             .rol(rol)
                             .build();
                     return ResponseEntity.ok(ActionResponse.ok("Autenticacion exitosa", response));

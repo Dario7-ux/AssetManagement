@@ -1,10 +1,16 @@
 package org.example.assets.application.services;
 
+import org.example.assets.domain.exception.AsignacionNoEncontradaException;
+import org.example.assets.domain.exception.UsuarioNoEncontradoException;
+import org.example.assets.domain.exception.ActivoNoEncontradoException;
+import org.example.assets.domain.exception.EmpleadoNoEncontradoException;
 import org.example.assets.application.ports.in.AsignarActivoUseCase;
 import org.example.assets.application.ports.out.*;
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.RecursoNoEncontradoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.ActivoYaAsignadoException;
+import org.example.assets.domain.exception.reglas.AsignacionConMantenimientoPendienteException;
+import org.example.assets.domain.exception.reglas.AsignacionFinalizadaException;
+import org.example.assets.domain.exception.reglas.RolNoPuedeAsignarException;
 import org.example.assets.domain.models.*;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -43,7 +49,7 @@ public class AsignacionService implements AsignarActivoUseCase {
         }
         return buscarActivoSinAsignar(activoId)
                 .flatMap(activo -> empleados.buscarPorId(empleadoId)
-                        .switchIfEmpty(noEncontrado("Empleado no encontrado"))
+                        .switchIfEmpty(Mono.error(() -> new EmpleadoNoEncontradoException("Empleado no encontrado")))
                         .flatMap(empleado -> buscarGestor(gestorId)
                                 .flatMap(gestor -> validarSinMantenimiento(activoId)
                                         .then(Mono.defer(() -> validarPresupuesto(empleado, activo)))
@@ -57,11 +63,11 @@ public class AsignacionService implements AsignarActivoUseCase {
     @Transactional
     public Mono<Asignacion> devolver(Long asignacionId, LocalDate fechaDevolucion, String observacionesDevolucion) {
         return asignaciones.buscarPorIdConBloqueo(asignacionId)
-                .switchIfEmpty(noEncontrado("Asignación no encontrada"))
+                .switchIfEmpty(Mono.error(() -> new AsignacionNoEncontradaException("Asignación no encontrada")))
                 .filter(asignacion -> asignacion.getEstadoAsignacion() == EstadoAsignacion.ACTIVA)
-                .switchIfEmpty(Mono.error(() -> new ReglaNegocioException("La asignación ya está finalizada")))
+                .switchIfEmpty(Mono.error(() -> new AsignacionFinalizadaException("La asignación ya está finalizada")))
                 .flatMap(asignacion -> activos.buscarPorIdConBloqueo(asignacion.getActivo().getId())
-                        .switchIfEmpty(noEncontrado("Activo de la asignación no encontrado"))
+                        .switchIfEmpty(Mono.error(() -> new ActivoNoEncontradoException("Activo de la asignación no encontrado")))
                         .doOnNext(asignacion::setActivo)
                         .flatMap(activo -> mantenimientos.existeNoResueltoPorActivo(activo.getId()))
                         .doOnNext(mantenimientoPendiente -> asignacion.registrarDevolucion(
@@ -74,26 +80,26 @@ public class AsignacionService implements AsignarActivoUseCase {
     /** Bloquea el activo hasta el fin de la transacción para que no se asigne dos veces a la vez. */
     private Mono<Activo> buscarActivoSinAsignar(Long activoId) {
         return activos.buscarPorIdConBloqueo(activoId)
-                .switchIfEmpty(noEncontrado("Activo no encontrado"))
+                .switchIfEmpty(Mono.error(() -> new ActivoNoEncontradoException("Activo no encontrado")))
                 .flatMap(activo -> asignaciones.buscarActivaPorActivoId(activoId)
                         .flatMap(activa -> Mono.<Activo>error(
-                                new ReglaNegocioException("El activo ya tiene una asignación activa")))
+                                new ActivoYaAsignadoException("El activo ya tiene una asignación activa")))
                         .defaultIfEmpty(activo));
     }
 
     private Mono<Usuario> buscarGestor(Long gestorId) {
         return usuarios.buscarPorId(gestorId)
-                .switchIfEmpty(noEncontrado("Gestor autenticado no encontrado"))
+                .switchIfEmpty(Mono.error(() -> new UsuarioNoEncontradoException("Gestor autenticado no encontrado")))
                 .filter(gestor -> gestor.getRol() == Rol.GESTOR || gestor.getRol() == Rol.ADMIN)
                 .switchIfEmpty(Mono.error(() ->
-                        new ReglaNegocioException("Solo GESTOR o ADMIN pueden asignar activos")));
+                        new RolNoPuedeAsignarException("Solo GESTOR o ADMIN pueden asignar activos")));
     }
 
     private Mono<Void> validarSinMantenimiento(Long activoId) {
         return mantenimientos.existeNoResueltoPorActivo(activoId)
                 .filter(Boolean::booleanValue)
                 .flatMap(pendiente -> Mono.error(
-                        new ReglaNegocioException("No se puede asignar un activo con mantenimiento pendiente")));
+                        new AsignacionConMantenimientoPendienteException("No se puede asignar un activo con mantenimiento pendiente")));
     }
 
     /**
@@ -124,14 +130,11 @@ public class AsignacionService implements AsignarActivoUseCase {
                         }));
     }
 
+    /** Bloquea el departamento: dos asignaciones a la vez no pueden gastar el mismo presupuesto. */
     private Mono<Departamento> departamentoDe(Empleado empleado) {
         return empleado == null
                 ? Mono.empty()
-                : Mono.justOrEmpty(empleado.getDepartamentoId()).flatMap(departamentos::buscarPorId);
-    }
-
-    private static <T> Mono<T> noEncontrado(String mensaje) {
-        return Mono.error(() -> new RecursoNoEncontradoException(mensaje));
+                : Mono.justOrEmpty(empleado.getDepartamentoId()).flatMap(departamentos::buscarPorIdConBloqueo);
     }
 
     @Override

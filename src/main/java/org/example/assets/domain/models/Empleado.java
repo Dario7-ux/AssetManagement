@@ -1,7 +1,12 @@
 package org.example.assets.domain.models;
 
 import org.example.assets.domain.exception.DatoInvalidoException;
-import org.example.assets.domain.exception.ReglaNegocioException;
+import org.example.assets.domain.exception.reglas.CambioDepartamentoNoPermitidoException;
+import org.example.assets.domain.exception.reglas.CedulaInvalidaException;
+import org.example.assets.domain.exception.reglas.EmpleadoConActivosAsignadosException;
+import org.example.assets.domain.exception.reglas.EmpleadoConCuentaException;
+import org.example.assets.domain.exception.reglas.EmpleadoConHistorialException;
+import org.example.assets.domain.exception.reglas.UltimoAdministradorException;
 
 public class Empleado {
     private Long id;
@@ -66,7 +71,7 @@ public class Empleado {
      */
     public void validarCedula() {
         if (!esCedulaValida(cedula)) {
-            throw new ReglaNegocioException("La cédula ingresada no es una cédula ecuatoriana válida");
+            throw new CedulaInvalidaException("La cédula ingresada no es una cédula ecuatoriana válida");
         }
     }
 
@@ -93,20 +98,27 @@ public class Empleado {
     public void validarCambios(Empleado cambios, boolean tieneActivosAsignados) {
         if (!tieneActivosAsignados || cambios == null) return;
         if (this.activo && !cambios.isActivo()) {
-            throw new ReglaNegocioException("No se puede desactivar un empleado que tiene activos asignados; primero registra la devolución");
+            throw new EmpleadoConActivosAsignadosException("No se puede desactivar un empleado que tiene activos asignados; primero registra la devolución");
         }
         if (this.departamentoId != null && !this.departamentoId.equals(cambios.getDepartamentoId())) {
-            throw new ReglaNegocioException("No se puede cambiar de departamento a un empleado que tiene activos asignados");
+            throw new CambioDepartamentoNoPermitidoException("No se puede cambiar de departamento a un empleado que tiene activos asignados");
+        }
+    }
+
+    /** Regla 4: no se desactiva al empleado del último administrador, porque nadie podría administrar el sistema. */
+    public void validarDesactivacion(Empleado cambios, boolean esUltimoAdministrador) {
+        if (esUltimoAdministrador && this.activo && !cambios.isActivo()) {
+            throw new UltimoAdministradorException("No se puede desactivar al empleado del último administrador activo");
         }
     }
 
     /** Regla 3: un empleado con cuenta o historial no se puede eliminar. */
     public void validarEliminacion(boolean tieneCuenta, boolean tieneHistorial) {
         if (tieneCuenta) {
-            throw new ReglaNegocioException("No se puede eliminar un empleado que tiene una cuenta de usuario vinculada");
+            throw new EmpleadoConCuentaException("No se puede eliminar un empleado que tiene una cuenta de usuario vinculada");
         }
         if (tieneHistorial) {
-            throw new ReglaNegocioException("No se puede eliminar un empleado con historial de asignaciones o mantenimientos");
+            throw new EmpleadoConHistorialException("No se puede eliminar un empleado con historial de asignaciones o mantenimientos");
         }
     }
 }

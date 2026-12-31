@@ -9,6 +9,8 @@ public interface EmpleadoRepository extends ReactiveCrudRepository<EmpleadoEntit
 
     Flux<EmpleadoEntity> findByActivoTrueOrderByIdDesc();
 
+    Flux<EmpleadoEntity> findAllByOrderByIdDesc();
+
     Mono<EmpleadoEntity> findByCedula(String cedula);
 
     Mono<Boolean> existsByDepartamentoId(Long departamentoId);
